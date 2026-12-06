@@ -86,10 +86,15 @@ async function integration() {
     const r = await call(null, '/api/health');
     assert.strictEqual(r.status, 200); assert.strictEqual(r.body.ok, true);
   });
-  await icheck('public offers seeded (13) + v1.1 rules + v1.2 services/notice', async () => {
+  await icheck('public offers seeded (16, incl. 3 drive/combo) + v1.1 rules + v1.2 services/notice', async () => {
     const r = await call(null, '/api/public');
     assert.strictEqual(r.status, 200);
-    assert.strictEqual(r.body.offers.length, 13);
+    assert.strictEqual(r.body.offers.length, 16);
+    const drive = r.body.offers.filter((o) => o.type === 'drive' || o.type === 'combo');
+    assert.strictEqual(drive.length, 3);
+    assert.ok(drive.some((o) => o.title === 'Drive Pack 5GB'));
+    assert.ok(drive.some((o) => o.title === 'Drive Combo 10GB + 200 Min'));
+    assert.ok(drive.some((o) => o.title === 'Drive Special 20GB'));
     assert.strictEqual(r.body.rules.daily_commission, '1%');
     assert.strictEqual(r.body.rules.signup_fee, 299);
     assert.strictEqual(r.body.rules.instant_bonus, '1% on every approved deposit');
@@ -463,6 +468,50 @@ async function integration() {
     const admin = users.body.find((u) => u.role === 'admin');
     const r = await call('admin', '/api/admin/users/' + admin.id, { method: 'DELETE' });
     assert.strictEqual(r.status, 403);
+  });
+  // ---- v1.2.1 bug fixes ----
+  // End-of-suite state: Bob balance Tk592.05 (500 deposit + 5 instant +
+  // 5.05 commission - 120 bill + 200 deposit + 2 instant), Fund IN/OUT 369.
+  await icheck('v1.2.1: customer can order an offer to their OWN number', async () => {
+    const pub = await call(null, '/api/public');
+    const offer = pub.body.offers.find((o) => o.title === '3GB Daily Pack');
+    const r = await call('bob', '/api/orders', { method: 'POST', body: JSON.stringify({ offer_id: offer.id, operator: 'Grameenphone', target_number: '01822222222' }) });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    const mine = await call('bob', '/api/orders');
+    const o = mine.body.find((x) => x.id === r.body.id);
+    assert.strictEqual(o.target_number, '01822222222');
+    assert.strictEqual(o.status, 'pending');
+    const w = await call('bob', '/api/wallet');
+    assert.strictEqual(Number(w.body.balance), 543.05); // 592.05 - 49
+    const fund = await call('admin', '/api/admin/fund');
+    assert.strictEqual(Number(fund.body.fund_in_total), 418); // 369 + 49
+  });
+  await icheck('v1.2.1: custom recharge to OWN number works too', async () => {
+    const r = await call('bob', '/api/orders/custom', { method: 'POST', body: JSON.stringify({ operator: 'Robi', target_number: '01822222222', amount: 20 }) });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    const w = await call('bob', '/api/wallet');
+    assert.strictEqual(Number(w.body.balance), 523.05); // 543.05 - 20
+    const fund = await call('admin', '/api/admin/fund');
+    assert.strictEqual(Number(fund.body.fund_in_total), 438); // 418 + 20
+  });
+  await icheck('v1.2.1: session survives a "reload" — the stored login cookie still authenticates', async () => {
+    // The harness re-sends the cookie stored at login on every call,
+    // exactly like a browser reload sends the stored cookie: no fresh
+    // login happens here, yet both calls must succeed.
+    const me = await call('bob', '/api/me');
+    assert.strictEqual(me.status, 200, JSON.stringify(me.body));
+    assert.strictEqual(me.body.user.phone, '01822222222');
+    const fund = await call('admin', '/api/admin/fund');
+    assert.strictEqual(fund.status, 200);
+    assert.strictEqual(Number(fund.body.fund_in_total), 438);
+  });
+  await icheck('v1.2.1: home page has no "automatic telecom API" line (top or footer)', async () => {
+    const home = await callRaw(null, '/');
+    assert.strictEqual(home.status, 200);
+    const html = home.buf.toString();
+    assert.ok(!html.includes('automatic telecom API'), 'footer still mentions the API');
+    assert.ok(!html.includes('No auto-recharge'), 'hero line still present');
+    assert.ok(html.includes('DK Top Service'));
   });
 
   server.close();

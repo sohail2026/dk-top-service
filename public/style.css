@@ -25,7 +25,9 @@ section{padding:34px 0}
 h2{font-size:24px;margin:0 0 6px;color:#0b3d91}
 .sub{color:#5b6b82;margin:0 0 18px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
-.card{background:#fff;border:1px solid #dbe5f3;border-radius:14px;padding:16px;box-shadow:0 2px 8px rgba(11,61,145,.06)}
+.grid>*{min-width:0}
+.card{background:#fff;border:1px solid #dbe5f3;border-radius:14px;padding:16px;box-shadow:0 2px 8px rgba(11,61,145,.06);overflow-x:auto}
+.twrap{overflow-x:auto}
 .card h3{margin:0 0 6px;font-size:17px}
 .card p{margin:0 0 8px;color:#5b6b82;font-size:14px}
 .price{font-size:22px;font-weight:800;color:#0b5ed7}

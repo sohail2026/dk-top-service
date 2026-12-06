@@ -131,6 +131,11 @@ const SEED_OFFERS = [
   { operator: 'All', type: 'minute', title: '100 Minutes', title_bn: '১০০ মিনিট', description: '100 voice minutes for 7 days', price: 39, validity_days: 7, details: '100 minutes, 7 days' },
   { operator: 'All', type: 'minute', title: '500 Minutes', title_bn: '৫০০ মিনিট', description: '500 voice minutes for 30 days', price: 199, validity_days: 30, details: '500 minutes, 30 days' },
   { operator: 'All', type: 'minute', title: 'Unlimited Calls', title_bn: 'আনলিমিটেড কল', description: 'Unlimited on-net calls for 30 days', price: 349, validity_days: 30, details: 'Unlimited calls, 30 days' },
+  // drive & combo (v1.2.1: these were missing from the original seed, so
+  // the Drive service detail view was empty — see the migration below)
+  { operator: 'All', type: 'drive', title: 'Drive Pack 5GB', title_bn: 'ড্রাইভ প্যাক ৫ জিবি', description: '5GB drive data pack, all operators', price: 99, validity_days: 7, details: '5GB data, 7 days' },
+  { operator: 'All', type: 'combo', title: 'Drive Combo 10GB + 200 Min', title_bn: 'ড্রাইভ কম্বো ১০ জিবি + ২০০ মিনিট', description: '10GB data + 200 voice minutes combo pack', price: 199, validity_days: 30, details: '10GB data + 200 minutes, 30 days' },
+  { operator: 'All', type: 'drive', title: 'Drive Special 20GB', title_bn: 'ড্রাইভ স্পেশাল ২০ জিবি', description: '20GB drive data pack, all operators', price: 299, validity_days: 30, details: '20GB data, 30 days' },
 ];
 
 async function initDb() {
@@ -339,6 +344,20 @@ CREATE INDEX IF NOT EXISTS fund_entries_idx ON fund_entries (created_at);
     }
     console.log('Seeded', SEED_OFFERS.length, 'offers.');
   }
+  // v1.2.1 migration: databases seeded before v1.2.1 have 13 offers and no
+  // drive/combo offers at all, so the Drive detail view was empty. Add the
+  // 3 drive/combo offers once (fresh installs already got them above).
+  const driveCount = await pool.query("SELECT COUNT(*) AS c FROM offers WHERE type IN ('drive','combo')");
+  if (Number(driveCount.rows[0].c) === 0) {
+    const driveOffers = SEED_OFFERS.filter((o) => o.type === 'drive' || o.type === 'combo');
+    for (const o of driveOffers) {
+      await pool.query(
+        'INSERT INTO offers (operator, type, title, title_bn, description, price, validity_days, details) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [o.operator, o.type, o.title, o.title_bn, o.description, o.price, o.validity_days, o.details]
+      );
+    }
+    console.log('Seeded', driveOffers.length, 'drive/combo offers (v1.2.1 migration).');
+  }
   // v1.2: seed the 6 services (manageable by admin) and the default
   // "How it works" notice (admin-editable in Settings).
   const svcCount = await pool.query('SELECT COUNT(*) AS c FROM services');
@@ -475,13 +494,17 @@ app.set('trust proxy', 1);
 app.use(express.json({ limit: '2mb' })); // bill-photo uploads (base64, max ~600 KB decoded)
 app.use(express.static(path.join(__dirname, 'public')));
 
-async function createSession(res, userId) {
+async function createSession(req, res, userId) {
   const token = crypto.randomBytes(32).toString('hex');
   const exp = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000);
   await pool.query('INSERT INTO sessions (token, user_id, expires_at) VALUES ($1, $2, $3)', [token, userId, exp]);
+  // v1.2.1: `secure` follows the request that actually logged in (trust
+  // proxy is on, so req.protocol honours X-Forwarded-Proto on Render).
+  // The old code keyed it off NODE_ENV, so a production build served over
+  // plain http could never store the cookie and every reload logged out.
   res.cookie('session', token, {
     httpOnly: true, sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: req.protocol === 'https',
     path: '/', maxAge: SESSION_DAYS * 24 * 3600 * 1000,
   });
 }
@@ -631,7 +654,7 @@ app.post('/api/login', ah(async (req, res) => {
   loginLocks.delete(idKey);
   // Daily commission accrues on login (once per Dhaka day).
   await withTx(async (client) => { await accrueCommission(client, user.id); });
-  await createSession(res, user.id);
+  await createSession(req, res, user.id);
   const fresh = await pool.query('SELECT * FROM users WHERE id = $1', [user.id]);
   res.json({ ok: true, user: publicUser(fresh.rows[0]) });
 }));

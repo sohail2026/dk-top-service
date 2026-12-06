@@ -15,7 +15,7 @@ const I18N = {
     transactions: 'Transactions', adminTitle: 'Admin Panel', refresh: 'Refresh',
     tabPending: 'Pending', tabOffers: 'Offers', tabCommissions: 'Commissions', tabUsers: 'Users', tabSettings: 'Settings',
     rulesTitle: 'How it works', contactTitle: 'Contact Us', phone: 'Phone:', address: 'Address:', hours: 'Working Hours:',
-    footerNote: 'Web app only — not on the Play Store. Recharge and offers are fulfilled manually by the admin; there is no automatic telecom API.',
+    footerNote: 'Web app only — not on the Play Store. Recharge, internet and bill payment in one place.',
   },
   bn: {
     tagline: 'টেলিকম রিচার্জ ও অফার', navOperators: 'অপারেটর', navServices: 'সার্ভিস',
@@ -32,7 +32,7 @@ const I18N = {
     transactions: 'লেনদেন', adminTitle: 'অ্যাডমিন প্যানেল', refresh: 'রিফ্রেশ',
     tabPending: 'যাচাই বাকি', tabOffers: 'অফার', tabCommissions: 'কমিশন', tabUsers: 'ইউজার', tabSettings: 'সেটিংস',
     rulesTitle: 'কীভাবে কাজ করে', contactTitle: 'যোগাযোগ', phone: 'ফোন:', address: 'ঠিকানা:', hours: 'কাজের সময়:',
-    footerNote: 'শুধু ওয়েব অ্যাপ — Play Store-এ নেই। রিচার্জ ও অফার অ্যাডমিন নিজে হাতে দেন; কোনো অটো টেলিকম API নেই।',
+    footerNote: 'শুধু ওয়েব অ্যাপ — Play Store-এ নেই। রিচার্জ, ইন্টারনেট ও বিল পেমেন্ট এক জায়গায়।',
   },
 };
 let LANG = localStorage.getItem('dkt_lang') || 'en';
@@ -60,12 +60,41 @@ function applyLang() {
 }
 function scrollToId(id) { document.getElementById(id).scrollIntoView({ behavior: 'smooth' }); }
 async function api(path, opts) {
-  const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...(opts || {}) });
+  // v1.2.1: send the session cookie explicitly — a reload must restore
+  // the session, and the cookie must travel on every API call.
+  const r = await fetch(path, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...(opts || {}) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
   return j;
 }
 function showModal(html) { document.getElementById('modalBox').innerHTML = html; document.getElementById('modal').classList.remove('hidden'); }
+// v1.2.1: in-page confirm dialog — native confirm() is dismissed by some
+// browsers/automation, which made Delete do nothing. Callers pass the
+// message as HTML (dynamic parts must already be escaped).
+function confirmDlg(messageHtml, yesLabel, onYes) {
+  showModal(`<h3>${messageHtml}</h3>
+    <div class="row" style="margin-top:14px">
+      <button class="danger" id="cfYes">${esc(yesLabel || 'Delete')}</button>
+      <button class="ghost" onclick="closeModal()">Cancel</button>
+    </div>`);
+  document.getElementById('cfYes').onclick = () => { closeModal(); onYes(); };
+}
+// v1.2.1: an order error must NEVER fail silently — show it in the form,
+// and fall back to an alert if the error element is missing.
+function showFormErr(id, err) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = err && err.message ? err.message : String(err);
+  else alert(err && err.message ? err.message : String(err));
+}
+// v1.2.1: disable the submit button while a request is in flight, so a
+// slow (cold-start) request shows progress instead of a frozen dialog.
+function setBusy(form, busy) {
+  const btn = form && form.querySelector('button[type="submit"]');
+  if (!btn) return;
+  btn.disabled = busy;
+  if (busy) { btn.dataset.label = btn.textContent; btn.textContent = '…'; }
+  else if (btn.dataset.label) btn.textContent = btn.dataset.label;
+}
 function closeModal() { document.getElementById('modal').classList.add('hidden'); }
 document.getElementById('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
 
@@ -122,7 +151,7 @@ function openService(key) {
       <form onsubmit="doCustomRecharge(event)">
         <label>Operator</label><select name="operator">${(PUB?.operators || []).map((x) => `<option>${esc(x)}</option>`).join('')}</select>
         <label>${LANG === 'bn' ? 'যে নম্বরে রিচার্জ যাবে' : 'Number to recharge'}</label>
-        <input name="target_number" required placeholder="01XXXXXXXXX" pattern="01[3-9][0-9]{8}">
+        <input name="target_number" required placeholder="01XXXXXXXXX" pattern="01[3-9][0-9]{8}" value="${ME && ME.phone ? esc(ME.phone) : ''}">
         <label>${LANG === 'bn' ? 'এমাউন্ট (৳) — যেকোনো টাকা' : 'Amount (Tk) — any amount'}</label>
         <input name="amount" type="number" min="10" max="1000000" required placeholder="e.g. 100">
         <p class="muted">${LANG === 'bn' ? 'ওয়ালেট থেকে টাকা কাটবে। অ্যাডমিন নিজে হাতে রিচার্জ দেবেন।' : 'Wallet balance will be deducted. The admin fulfils the recharge manually.'}</p>
@@ -170,19 +199,21 @@ function readPhotoFile(input) {
 async function doCustomRecharge(e) {
   e.preventDefault();
   const f = new FormData(e.target);
+  setBusy(e.target, true);
   try {
     await api('/api/orders/custom', { method: 'POST', body: JSON.stringify({ operator: f.get('operator'), target_number: f.get('target_number'), amount: Number(f.get('amount')) }) });
     closeModal(); alert(LANG === 'bn' ? 'রিচার্জ রিকোয়েস্ট পাঠানো হয়েছে! অ্যাডমিন যাচাই করে দেবেন।' : 'Recharge request sent! The admin will fulfil it.'); loadWallet();
-  } catch (err) { document.getElementById('svcErr').textContent = err.message; }
+  } catch (err) { setBusy(e.target, false); showFormErr('svcErr', err); }
 }
 async function doBill(e) {
   e.preventDefault();
   const f = new FormData(e.target);
+  setBusy(e.target, true);
   try {
     const photo = await readPhotoFile(e.target.bill_photo);
     await api('/api/orders/bill', { method: 'POST', body: JSON.stringify({ bill_type: f.get('bill_type'), bill_month: f.get('bill_month'), account_number: f.get('account_number'), amount: Number(f.get('amount')), bill_photo: photo }) });
     closeModal(); alert(LANG === 'bn' ? 'বিল পেমেন্ট রিকোয়েস্ট পাঠানো হয়েছে! অ্যাডমিন ছবি দেখে পেমেন্ট করবেন।' : 'Bill payment request sent! The admin checks the bill photo and pays it.'); loadWallet();
-  } catch (err) { document.getElementById('svcErr').textContent = err.message; }
+  } catch (err) { setBusy(e.target, false); showFormErr('svcErr', err); }
 }
 
 // ---------- Auth ----------
@@ -242,14 +273,16 @@ async function loadWallet() {
     document.getElementById('commissionNote').textContent = LANG === 'bn' ? 'দৈনিক কমিশন ১% — আজকের কমিশন লগইনে যোগ হয়।' : 'Daily commission 1% — credited once a day on login.';
     const row = (o, extra) => `<tr><td>${esc(o.offer_title || o.method || o.type || '')}</td><td>${tk(o.price ?? o.amount ?? 0)}</td><td>${esc(o.status || '')}</td><td>${dt(o.created_at)}</td><td>${extra || ''}</td></tr>`;
     document.getElementById('myOrders').innerHTML = w && await api('/api/orders').then((os) =>
-      os.length ? `<table><tr><th>Offer</th><th>Price</th><th>Status</th><th>Date</th><th></th></tr>${os.map((o) =>
-        `<tr><td>${esc(o.offer_title)}<br><span class="muted">${esc(o.operator)} → ${esc(o.target_number)}${o.order_kind && o.order_kind !== 'offer' ? ' · ' + esc(o.order_kind) : ''}${o.bill_month ? ' · ' + esc(o.bill_month) : ''}</span></td><td>${tk(o.price)}</td><td>${esc(o.status)}</td><td>${dt(o.created_at)}</td><td>${o.status === 'pending' ? `<button class="small danger" onclick="cancelOrder(${o.id})">Cancel</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>').catch(() => '');
-    document.getElementById('myDeposits').innerHTML = w.deposits.length ? `<table><tr><th>Method</th><th>Amount</th><th>Status</th><th>TrxID</th></tr>${w.deposits.map((d) => `<tr><td>${esc(d.method)}</td><td>${tk(d.amount)}</td><td>${esc(d.status)}</td><td>${esc(d.trxid)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>';
-    document.getElementById('myWithdrawals').innerHTML = w.withdrawals.length ? `<table><tr><th>Amount</th><th>Charge</th><th>You get</th><th>Status</th></tr>${w.withdrawals.map((x) => `<tr><td>${tk(x.amount)}</td><td>${tk(x.charge)}</td><td>${tk(x.net)}</td><td>${esc(x.status)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>';
-    document.getElementById('myTx').innerHTML = w.transactions.length ? `<table>${w.transactions.slice(0, 15).map((x) => `<tr><td>${esc(x.description)}</td><td>${x.amount >= 0 ? '+' : ''}${tk(x.amount)}</td><td>${dt(x.created_at)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>';
+      os.length ? `<div class="twrap"><table><tr><th>Offer</th><th>Price</th><th>Status</th><th>Date</th><th></th></tr>${os.map((o) =>
+        `<tr><td>${esc(o.offer_title)}<br><span class="muted">${esc(o.operator)} → ${esc(o.target_number)}${o.order_kind && o.order_kind !== 'offer' ? ' · ' + esc(o.order_kind) : ''}${o.bill_month ? ' · ' + esc(o.bill_month) : ''}</span></td><td>${tk(o.price)}</td><td>${esc(o.status)}</td><td>${dt(o.created_at)}</td><td>${o.status === 'pending' ? `<button class="small danger" onclick="cancelOrder(${o.id})">Cancel</button>` : ''}</td></tr>`).join('')}</table></div>` : '<p class="muted">—</p>').catch(() => '');
+    document.getElementById('myDeposits').innerHTML = w.deposits.length ? `<div class="twrap"><table><tr><th>Method</th><th>Amount</th><th>Status</th><th>TrxID</th></tr>${w.deposits.map((d) => `<tr><td>${esc(d.method)}</td><td>${tk(d.amount)}</td><td>${esc(d.status)}</td><td>${esc(d.trxid)}</td></tr>`).join('')}</table></div>` : '<p class="muted">—</p>';
+    document.getElementById('myWithdrawals').innerHTML = w.withdrawals.length ? `<div class="twrap"><table><tr><th>Amount</th><th>Charge</th><th>You get</th><th>Status</th></tr>${w.withdrawals.map((x) => `<tr><td>${tk(x.amount)}</td><td>${tk(x.charge)}</td><td>${tk(x.net)}</td><td>${esc(x.status)}</td></tr>`).join('')}</table></div>` : '<p class="muted">—</p>';
+    document.getElementById('myTx').innerHTML = w.transactions.length ? `<div class="twrap"><table>${w.transactions.slice(0, 15).map((x) => `<tr><td>${esc(x.description)}</td><td>${x.amount >= 0 ? '+' : ''}${tk(x.amount)}</td><td>${dt(x.created_at)}</td></tr>`).join('')}</table></div>` : '<p class="muted">—</p>';
   } catch (err) { console.error(err); }
 }
-async function cancelOrder(id) { if (!confirm('Cancel this order? Refund will be given.')) return; await api('/api/orders/' + id + '/cancel', { method: 'POST' }); loadWallet(); }
+async function cancelOrder(id) {
+  confirmDlg('Cancel this order? Refund will be given.', 'Cancel order', async () => { await api('/api/orders/' + id + '/cancel', { method: 'POST' }); loadWallet(); });
+}
 function buyOffer(offerId) {
   if (!ME) { openAuth('register'); return; }
   if (ME.role !== 'customer') { alert(LANG === 'bn' ? 'স্টাফ একাউন্ট দিয়ে অফার কেনা যায় না।' : 'Staff accounts cannot buy offers.'); return; }
@@ -258,7 +291,7 @@ function buyOffer(offerId) {
     <form onsubmit="doBuy(event,${offerId})">
       <label>Operator</label><select name="operator">${(PUB?.operators || []).map((x) => `<option>${esc(x)}</option>`).join('')}</select>
       <label>${LANG === 'bn' ? 'যে নম্বরে রিচার্জ/অফার যাবে' : 'Number to recharge'}</label>
-      <input name="target_number" required placeholder="01XXXXXXXXX" pattern="01[3-9][0-9]{8}">
+      <input name="target_number" required placeholder="01XXXXXXXXX" pattern="01[3-9][0-9]{8}" value="${ME && ME.phone ? esc(ME.phone) : ''}">
       <p class="muted">${LANG === 'bn' ? 'ওয়ালেট থেকে টাকা কাটবে। অ্যাডমিন নিজে হাতে অফারটি দেবেন।' : 'Wallet balance will be deducted. The admin fulfils this manually.'}</p>
       <div class="row"><button type="submit">${LANG === 'bn' ? 'অর্ডার করুন' : 'Place Order'}</button><button type="button" class="ghost" onclick="closeModal()">Cancel</button></div>
       <p class="muted" id="buyErr"></p></form>`);
@@ -266,10 +299,11 @@ function buyOffer(offerId) {
 async function doBuy(e, offerId) {
   e.preventDefault();
   const f = new FormData(e.target);
+  setBusy(e.target, true);
   try {
     await api('/api/orders', { method: 'POST', body: JSON.stringify({ offer_id: offerId, operator: f.get('operator'), target_number: f.get('target_number') }) });
     closeModal(); alert(LANG === 'bn' ? 'অর্ডার হয়েছে! অ্যাডমিন যাচাই করে দেবেন।' : 'Order placed! The admin will fulfil it.'); loadWallet();
-  } catch (err) { document.getElementById('buyErr').textContent = err.message; }
+  } catch (err) { setBusy(e.target, false); showFormErr('buyErr', err); }
 }
 async function openDeposit() {
   const me = await api('/api/me');
@@ -288,10 +322,11 @@ async function openDeposit() {
 async function doDeposit(e) {
   e.preventDefault();
   const f = new FormData(e.target);
+  setBusy(e.target, true);
   try {
     await api('/api/deposits', { method: 'POST', body: JSON.stringify({ method: f.get('method'), amount: Number(f.get('amount')), trxid: f.get('trxid') }) });
     closeModal(); alert(LANG === 'bn' ? 'জমা পাঠানো হয়েছে, অ্যাডমিন অনুমোদন দিলে ব্যালেন্সে যোগ হবে।' : 'Deposit submitted — balance will be credited after admin approval.'); loadWallet();
-  } catch (err) { document.getElementById('depErr').textContent = err.message; }
+  } catch (err) { setBusy(e.target, false); showFormErr('depErr', err); }
 }
 function openWithdraw() {
   showModal(`<h3>${t('withdraw')}</h3>
@@ -307,10 +342,11 @@ function openWithdraw() {
 async function doWithdraw(e) {
   e.preventDefault();
   const f = new FormData(e.target);
+  setBusy(e.target, true);
   try {
     const j = await api('/api/withdrawals', { method: 'POST', body: JSON.stringify({ method: f.get('method'), number: f.get('number'), amount: Number(f.get('amount')) }) });
     closeModal(); alert((LANG === 'bn' ? 'তোলার অনুরোধ পাঠানো হয়েছে। চার্জ ৳' : 'Withdrawal requested. Charge Tk') + j.charge + (LANG === 'bn' ? ', পাবেন ৳' : ', you receive Tk') + j.net); loadWallet();
-  } catch (err) { document.getElementById('wdErr').textContent = err.message; }
+  } catch (err) { setBusy(e.target, false); showFormErr('wdErr', err); }
 }
 async function openReferral() {
   const j = await api('/api/referral');
@@ -434,9 +470,10 @@ async function decideAccount(id, action) {
   loadAdmin();
 }
 async function deleteUser(id, name) {
-  if (!confirm('Delete user "' + name + '" and all their records? This cannot be undone.')) return;
-  await api('/api/admin/users/' + id, { method: 'DELETE' });
-  loadAdmin();
+  confirmDlg('Delete user "' + esc(name) + '" and all their records? This cannot be undone.', 'Delete', async () => {
+    await api('/api/admin/users/' + id, { method: 'DELETE' });
+    loadAdmin();
+  });
 }
 async function downloadReport(e) {
   e.preventDefault();
@@ -449,7 +486,7 @@ async function downloadReport(e) {
   if (!period) { document.getElementById('repErr').textContent = LANG === 'bn' ? 'একটা দিন বা মাস বাছুন।' : 'Pick a date or a month.'; return; }
   const q = period.length === 7 ? 'month=' + period : 'date=' + period;
   try {
-    const r = await fetch('/api/admin/reports/' + kind + '.pdf?' + q);
+    const r = await fetch('/api/admin/reports/' + kind + '.pdf?' + q, { credentials: 'same-origin' });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Download failed');
     const blob = await r.blob();
     const a = document.createElement('a');
@@ -499,7 +536,11 @@ async function saveService(e, id) {
     closeModal(); loadAdmin(); await loadPublic();
   } catch (err) { document.getElementById('svcFormErr').textContent = err.message; }
 }
-async function deleteService(id) { if (!confirm('Delete this service? Its offers stay, but the card will be gone.')) return; await api('/api/admin/services/' + id, { method: 'DELETE' }); loadAdmin(); await loadPublic(); }
+async function deleteService(id) {
+  confirmDlg('Delete this service? Its offers stay, but the card will be gone.', 'Delete', async () => {
+    await api('/api/admin/services/' + id, { method: 'DELETE' }); loadAdmin(); await loadPublic();
+  });
+}
 async function runCommission() {
   const j = await api('/api/admin/commission/run', { method: 'POST' });
   alert('Credited ' + j.users_credited + ' users, total Tk' + j.total);
@@ -539,7 +580,11 @@ async function saveOffer(e, id) {
     closeModal(); loadAdmin(); await loadPublic();
   } catch (err) { document.getElementById('ofErr').textContent = err.message; }
 }
-async function deleteOffer(id) { if (!confirm('Delete this offer?')) return; await api('/api/admin/offers/' + id, { method: 'DELETE' }); loadAdmin(); await loadPublic(); }
+async function deleteOffer(id) {
+  confirmDlg('Delete this offer?', 'Delete', async () => {
+    await api('/api/admin/offers/' + id, { method: 'DELETE' }); loadAdmin(); await loadPublic();
+  });
+}
 async function setRole(id, role) { await api('/api/admin/users/' + id + '/role', { method: 'POST', body: JSON.stringify({ role }) }); loadAdmin(); }
 function adjustBalance(id) {
   showModal(`<h3>Adjust balance</h3><form onsubmit="doAdjust(event,${id})">
@@ -577,7 +622,10 @@ async function loadPublic() {
 }
 (async function boot() {
   applyLang();
-  await loadPublic();
+  // v1.2.1: a failed /api/public (e.g. cold start on free hosting) must
+  // NOT abort the boot — the session restore below still has to run, or
+  // a reload looks like a logout.
+  try { await loadPublic(); } catch (e) { console.error(e); }
   try { const me = await api('/api/me'); ME = me.user; PUB.payment_number = me.payment_number; afterLogin(); }
   catch { afterLogin(); }
 })();

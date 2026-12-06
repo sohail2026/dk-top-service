@@ -47,10 +47,25 @@ Owner: Tahsan Ahmad Sohel · Contact: 01833990407 · Dhaka, Bangladesh
 - **A-to-Z admin control (v1.2):** only the admin can add a new
   service, edit any service, add offers inside a service, or delete
   any service or offer. Moderators cannot manage services or offers.
-- **Orders:** pick operator + offer + mobile number → wallet deducted at
+- **v1.2.1 bug fixes (2026-12-07):** orders to your own number work
+  (the number field is pre-filled with your account phone; order errors
+  are always shown in the dialog and the submit button shows progress
+  while a slow request runs, so a dialog never looks frozen); the session
+  survives a page reload (the boot no longer aborts when the public
+  data load is slow, every API call sends the session cookie explicitly,
+  and the cookie's `secure` flag follows the actual request protocol);
+  the My Orders table scrolls inside its card instead of overflowing
+  and clipping the Cancel button at wide screens; Delete (user / service
+  / offer) and order Cancel use an in-page confirm dialog instead of the
+  native `confirm()` so they work in every browser; 3 drive/combo offers
+  are seeded so the Drive view is not empty; the footer's "no automatic
+  telecom API" sentence was removed too.
   order → admin marks **Complete** or **Reject** (rejected = full refund).
-  **There is no real telecom recharge API — the admin fulfils every
-  order manually.** This is stated in the app.
+  You can order to your own number — the number field is pre-filled with
+  your account phone. **There is no real telecom recharge API — the admin
+  fulfils every order manually.** This is stated in the app's help text,
+  but the home page (top line and footer) no longer says so, per the
+  owner's request.
 - **Withdraw:** minimum **Tk500**, **5% charge** (withdraw Tk1000,
   receive Tk950). Admin approves (money sent manually) or rejects
   (full refund).
@@ -145,7 +160,9 @@ DATABASE_URL='postgresql://.../dk_top_service_test' ADMIN_PIN='1234' npm test
                     # moderator allowed/forbidden actions, v1.2: custom
                     # recharge, bill payment + photo, Fund IN/OUT,
                     # services CRUD (admin-only), editable notice,
-                    # staff cannot buy offers)
+                    # staff cannot buy offers, v1.2.1: own-number orders,
+                    # session-after-reload, drive offers seeded, footer
+                    # line removed)
 ```
 
 ## Limits (stated plainly)
@@ -153,8 +170,9 @@ DATABASE_URL='postgresql://.../dk_top_service_test' ADMIN_PIN='1234' npm test
 - No OTP/SMS verification — anyone can register with someone else's
   phone/email, as in DK Digital Agency. Admin should check new users.
 - No real auto-recharge API — admin fulfils orders manually.
-  (The home page no longer says this at the top, per the owner's
-  request — it is still true.)
+  (The home page no longer says this — top line removed in v1.2,
+  footer sentence removed in v1.2.1 — per the owner's request; it is
+  still true.)
 - Bill photos are stored as base64 in the database (max 600 KB each);
   very many bill photos will grow the database.
 - No Play Store listing — this is a web app. Publishing on Play Store
