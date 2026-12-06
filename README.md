@@ -11,15 +11,25 @@ Owner: Tahsan Ahmad Sohel · Contact: 01833990407 · Dhaka, Bangladesh
 ## What it does
 
 - **Customers** register by phone + 4-digit PIN (phone or email), get a
-  referral code/link (`/?ref=CODE`).
+  referral code/link (`/?ref=CODE`). **Opening an account costs Tk299**
+  (bKash/Nagad + TrxID at registration); the admin approves the account
+  after verifying the fee — only then can the user log in. The fee is
+  NOT wallet credit.
 - **Wallet:** add money via bKash/Nagad to the payment number
-  (default 01833990497) + TrxID → admin approves → balance credited.
-  Approved deposits of **Tk1000+ get a Tk20 bonus** (once per deposit).
-- **Daily commission 1%** of wallet balance, credited once per Dhaka day
+  (default 01833990497) + TrxID → admin approves → balance credited,
+  plus an **instant 1% bonus** on every approved deposit.
+- **Daily commission 1%** of commissionable wallet balance (referral
+  bonus money earns no daily commission), credited once per Dhaka day
   (on login / wallet load, or via Admin → Commissions → "Run daily
   commission"). Tk1000 balance = Tk10/day = Tk300/month.
-- **Referral:** a NEW user who registers via someone's referral link
-  gets a **Tk20 bonus** in their wallet.
+- **Referral:** when a new account registered via your link is approved,
+  **you (the referrer) get a Tk20 commission**. The new user gets
+  nothing. The Tk20 earns no daily commission.
+- **Separate fund:** money deducted for offer orders goes into a
+  separate fund (Admin → Fund), removed again if the order is
+  rejected/cancelled and refunded.
+- **PDF reports:** Admin → Reports — sales and deposits reports for
+  any day or month (12 months) as PDF.
 - **Orders:** pick operator + offer + mobile number → wallet deducted at
   order → admin marks **Complete** or **Reject** (rejected = full refund).
   **There is no real telecom recharge API — the admin fulfils every
@@ -27,22 +37,27 @@ Owner: Tahsan Ahmad Sohel · Contact: 01833990407 · Dhaka, Bangladesh
 - **Withdraw:** minimum **Tk500**, **5% charge** (withdraw Tk1000,
   receive Tk950). Admin approves (money sent manually) or rejects
   (full refund).
-- **Admin panel:** approve deposits/orders/withdrawals, manage offers
-  (add/edit/remove — per operator, type internet/minute/SMS/combo/drive,
-  price, validity, active/inactive), update the payment number, manage
-  users, manual balance adjust, commission history, change admin PIN.
+- **Admin panel:** approve accounts (Tk299 fee) / deposits / orders /
+  withdrawals, manage offers (add/edit/remove — per operator, type
+  internet/minute/SMS/combo/drive, price, validity, active/inactive),
+  view balances and the separate fund, download PDF reports, update the
+  payment number, manage users (incl. delete), manual balance adjust,
+  commission history, change admin PIN.
 - **Moderator:** admin promotes a registered user to moderator.
-  Moderators can approve deposits/orders/withdrawals and manage offers,
-  but **cannot** change the payment number, change settings, manage
-  users, adjust balances, or run the commission for all users.
+  Moderators can approve accounts? No — accounts are admin-only.
+  Moderators can approve deposits/orders/withdrawals, view balances,
+  fund and reports, and manage offers, but **cannot** change the payment
+  number, change settings, manage users, adjust balances, or run the
+  commission for all users.
 
-## Money rules (owner-confirmed, 2026-12-06)
+## Money rules (owner-confirmed, v1.1, 2026-12-07)
 
 | Rule | Value |
 |---|---|
-| Daily commission | 1% of wallet balance |
-| Referral bonus (new user via link) | Tk20 |
-| Deposit bonus (approved deposit ≥ Tk1000) | Tk20 |
+| Account-opening fee | Tk299 (admin approval required) |
+| Daily commission | 1% of commissionable wallet balance |
+| Instant bonus on deposit | 1% of approved deposit |
+| Referral commission (to referrer, on approval) | Tk20 (no daily commission on it) |
 | Minimum withdrawal | Tk500 |
 | Withdrawal charge | 5% |
 
@@ -102,9 +117,10 @@ DATABASE_URL='postgresql://...' ADMIN_PIN='0000' npm start
 ```bash
 npm test            # pure-logic tests only (no DB needed)
 DATABASE_URL='postgresql://.../dk_top_service_test' ADMIN_PIN='1234' npm test
-                    # + full integration tests (admin login, register,
-                    # referral bonus, deposit approve + bonus, order,
-                    # withdraw + 5% charge, commission once-a-day,
+                    # + full integration tests (admin login, register with
+                    # Tk299 fee + approval, referral to referrer, instant
+                    # 1% deposit bonus, order + separate fund, withdraw +
+                    # 5% charge, commission once-a-day, PDF reports,
                     # moderator allowed/forbidden actions)
 ```
 

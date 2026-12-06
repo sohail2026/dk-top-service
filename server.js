@@ -7,10 +7,18 @@
 // money via bKash/Nagad + TrxID (admin approves), order recharge /
 // internet / minute / SMS offers, pay from wallet. Admin fulfils
 // orders MANUALLY — there is no real telecom recharge API.
-// Money rules (owner-confirmed): daily commission 1% of wallet
-// balance, referral bonus Tk20 to the NEW user who registers via
-// a referral link, Tk20 bonus on any approved deposit of Tk1000+,
-// minimum withdrawal Tk500, 5% withdrawal charge.
+// Money rules (owner-confirmed, v1.1, 2026-12-07):
+//   - Account opening fee Tk299, paid at registration via
+//     bKash/Nagad + TrxID; admin approves the account before
+//     the user can log in. The fee is NOT wallet credit.
+//   - Daily commission 1% of COMMISSIONABLE wallet balance
+//     (referral bonus is commission-exempt), once per Dhaka day.
+//   - Instant bonus 1% on every approved deposit.
+//   - Referral: the REFERRER gets Tk20 when a new account they
+//     referred is approved; the new user gets nothing. The Tk20
+//     referral bonus earns NO daily commission.
+//   - Offer-sale amounts go into a SEPARATE FUND, visible in the
+//     admin panel. Minimum withdrawal Tk500, 5% charge.
 // Admin account is seeded from ADMIN_EMAIL + ADMIN_PIN (env vars).
 // The PIN value is NEVER written in this repo — it is hashed with
 // bcrypt at startup from the environment only.
@@ -19,6 +27,7 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+const PDFDocument = require('pdfkit');
 const { Pool, types } = require('pg');
 
 types.setTypeParser(1700, (v) => parseFloat(v)); // NUMERIC
@@ -30,10 +39,10 @@ const ADMIN_NAME = 'DK Top Service';
 const CONTACT_PHONE = '01833990407';
 const DEFAULT_PAYMENT_NUMBER = '01833990497'; // bKash/Nagad — admin can change it in the panel
 const SESSION_DAYS = 7;
-const DAILY_COMMISSION_RATE = 0.01; // 1% per day on wallet balance
-const REFERRAL_BONUS = 20;          // to the NEW user who registers via a referral link
-const DEPOSIT_BONUS_THRESHOLD = 1000;
-const DEPOSIT_BONUS = 20;
+const DAILY_COMMISSION_RATE = 0.01; // 1% per day on commissionable wallet balance
+const REFERRAL_BONUS = 20;          // to the REFERRER when a referred account is approved
+const INSTANT_BONUS_RATE = 0.01;    // 1% instant bonus on every approved deposit
+const SIGNUP_FEE = 299;             // account-opening fee, paid at registration, NOT wallet credit
 const MIN_WITHDRAW = 500;
 const WITHDRAW_CHARGE_RATE = 0.05;  // 5%
 
@@ -45,12 +54,20 @@ function calcCommission(balance) {
   if (!balance || balance <= 0) return 0;
   return Math.round(balance * DAILY_COMMISSION_RATE * 100) / 100;
 }
+// Commission base: total balance minus the commission-exempt referral
+// bonus portion. Referral bonus money never earns daily commission.
+function calcCommissionBase(balance, bonusBalance) {
+  return Math.max(0, Number(balance || 0) - Number(bonusBalance || 0));
+}
 function calcWithdraw(amount) {
   const charge = Math.round(amount * WITHDRAW_CHARGE_RATE * 100) / 100;
   return { charge, net: Math.round((amount - charge) * 100) / 100 };
 }
-function calcDepositBonus(amount) {
-  return amount >= DEPOSIT_BONUS_THRESHOLD ? DEPOSIT_BONUS : 0;
+// Instant 1% bonus on every approved deposit (v1.1). The old rule
+// "Tk20 bonus on deposits of Tk1000+" was cancelled by the owner.
+function calcInstantBonus(amount) {
+  if (!amount || amount <= 0) return 0;
+  return Math.round(amount * INSTANT_BONUS_RATE * 100) / 100;
 }
 function makeReferralCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -108,6 +125,10 @@ CREATE TABLE IF NOT EXISTS users (
   pin_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'customer',
   balance NUMERIC(12,2) NOT NULL DEFAULT 0,
+  bonus_balance NUMERIC(12,2) NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'approved',
+  signup_method TEXT,
+  signup_trxid TEXT UNIQUE,
   referral_code TEXT UNIQUE,
   referred_by INTEGER REFERENCES users(id),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -189,9 +210,43 @@ CREATE TABLE IF NOT EXISTS commission_log (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (user_id, commission_date)
 );
+-- v1.1: Tk299 account-opening fee payments, one per new account.
+-- The fee is NOT wallet credit; it only proves the user paid to open
+-- the account, and the admin approves/rejects the account on it.
+CREATE TABLE IF NOT EXISTS signup_payments (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  method TEXT NOT NULL,
+  amount NUMERIC(12,2) NOT NULL,
+  trxid TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  decided_at TIMESTAMPTZ
+);
+-- v1.1: SEPARATE FUND for offer sales. Every offer order adds its
+-- price here (+amount); a rejected/cancelled order removes it
+-- (-amount, refunded to the customer). Fund total = SUM(amount).
+CREATE TABLE IF NOT EXISTS fund_entries (
+  id SERIAL PRIMARY KEY,
+  order_id INTEGER REFERENCES orders(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  amount NUMERIC(12,2) NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 CREATE INDEX IF NOT EXISTS transactions_user_idx ON transactions (user_id, created_at);
 CREATE INDEX IF NOT EXISTS orders_user_idx ON orders (user_id, created_at);
+CREATE INDEX IF NOT EXISTS fund_entries_idx ON fund_entries (created_at);
 `);
+
+  // v1.1 migration: add the new columns to a v1.0 database (no-ops on a
+  // fresh database, where the CREATE TABLE above already has them).
+  // Existing users keep status 'approved' — nobody is locked out.
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_balance NUMERIC(12,2) NOT NULL DEFAULT 0");
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'approved'");
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_method TEXT");
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_trxid TEXT");
+  await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS users_signup_trxid_idx ON users (signup_trxid)");
 
   // Seed the admin account FIRST (before any customer can register).
   // The PIN comes only from the ADMIN_PIN environment variable and is
@@ -244,29 +299,57 @@ async function withTx(fn) {
   }
 }
 
-// Daily 1% commission: credits once per user per Dhaka day, only on a
-// positive balance. Called on login/me and by the admin run-all endpoint.
+// Daily 1% commission: credits once per user per Dhaka day, only on the
+// COMMISSIONABLE balance (total balance minus the commission-exempt
+// referral-bonus portion). Called on login/me and by the admin run-all
+// endpoint.
 async function accrueCommission(client, userId) {
   const today = dhakaDate();
   const done = await client.query(
     'SELECT id FROM commission_log WHERE user_id = $1 AND commission_date = $2', [userId, today]
   );
   if (done.rows.length) return 0;
-  const u = await client.query('SELECT balance FROM users WHERE id = $1 FOR UPDATE', [userId]);
+  const u = await client.query('SELECT balance, bonus_balance FROM users WHERE id = $1 FOR UPDATE', [userId]);
   if (!u.rows.length) return 0;
   const balance = Number(u.rows[0].balance);
-  const amount = calcCommission(balance);
+  const base = calcCommissionBase(balance, Number(u.rows[0].bonus_balance));
+  const amount = calcCommission(base);
   if (amount <= 0) return 0;
   await client.query('UPDATE users SET balance = balance + $1 WHERE id = $2', [amount, userId]);
   await client.query(
     'INSERT INTO commission_log (user_id, amount, balance_before, commission_date) VALUES ($1,$2,$3,$4)',
-    [userId, amount, balance, today]
+    [userId, amount, base, today]
   );
   await client.query(
     "INSERT INTO transactions (user_id, type, amount, description) VALUES ($1,'commission',$2,$3)",
     [userId, amount, 'Daily commission 1% — ' + today]
   );
   return amount;
+}
+
+// Spend from a wallet: commissionable money is spent first, the
+// commission-exempt referral-bonus portion only when the commissionable
+// part runs out. Caller must hold a row lock (FOR UPDATE) or run inside
+// withTx with the user row already locked by the caller.
+async function deductBalance(client, userId, amount) {
+  const u = await client.query('SELECT balance, bonus_balance FROM users WHERE id = $1 FOR UPDATE', [userId]);
+  const balance = Number(u.rows[0].balance);
+  const bonus = Number(u.rows[0].bonus_balance);
+  const commissionable = Math.max(0, balance - bonus);
+  const fromBonus = Math.max(0, amount - commissionable);
+  await client.query(
+    'UPDATE users SET balance = balance - $1, bonus_balance = bonus_balance - $2 WHERE id = $3',
+    [amount, fromBonus, userId]
+  );
+}
+// Credit a wallet. exempt=true credits the commission-exempt referral
+// bonus portion as well (referral bonus never earns daily commission).
+async function creditBalance(client, userId, amount, exempt) {
+  if (exempt) {
+    await client.query('UPDATE users SET balance = balance + $1, bonus_balance = bonus_balance + $1 WHERE id = $2', [amount, userId]);
+  } else {
+    await client.query('UPDATE users SET balance = balance + $1 WHERE id = $2', [amount, userId]);
+  }
 }
 
 // ---------------- Helpers ----------------
@@ -291,7 +374,7 @@ async function getSetting(key) {
   return r.rows.length ? r.rows[0].value : null;
 }
 function publicUser(u) {
-  return { id: u.id, name: u.name, phone: u.phone || null, email: u.email || null, role: u.role, balance: Number(u.balance), referral_code: u.referral_code || null };
+  return { id: u.id, name: u.name, phone: u.phone || null, email: u.email || null, role: u.role, status: u.status || 'approved', balance: Number(u.balance), bonus_balance: Number(u.bonus_balance || 0), referral_code: u.referral_code || null };
 }
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -358,7 +441,9 @@ app.get('/api/public', ah(async (req, res) => {
     offers: offers.rows,
     rules: {
       daily_commission: '1%', referral_bonus: REFERRAL_BONUS,
-      deposit_bonus_threshold: DEPOSIT_BONUS_THRESHOLD, deposit_bonus: DEPOSIT_BONUS,
+      referral_bonus_to: 'referrer',
+      instant_bonus: '1% on every approved deposit',
+      signup_fee: SIGNUP_FEE,
       min_withdraw: MIN_WITHDRAW, withdraw_charge: '5%',
     },
   });
@@ -374,11 +459,19 @@ app.post('/api/register', ah(async (req, res) => {
   const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const pin = req.body.pin;
   const ref = typeof req.body.ref === 'string' ? req.body.ref.trim().toUpperCase() : '';
+  // v1.1: every new account pays a Tk299 opening fee at registration
+  // (bKash/Nagad to the payment number + TrxID). The admin approves the
+  // account after seeing the payment; the fee is NOT wallet credit.
+  const signupMethod = req.body.signup_method;
+  const signupTrxid = typeof req.body.signup_trxid === 'string' ? req.body.signup_trxid.trim().toUpperCase() : '';
   if (!name || name.length > 60) return res.status(400).json({ error: 'Enter a valid name' });
   if (!phone && !email) return res.status(400).json({ error: 'Give a mobile number or an email' });
   if (phone && !validPhone(phone)) return res.status(400).json({ error: 'Enter a valid mobile number (01XXXXXXXXX)' });
   if (email && !validEmail(email)) return res.status(400).json({ error: 'Enter a valid email address' });
   if (!validPin(pin)) return res.status(400).json({ error: 'Enter a 4-digit PIN' });
+  const methods = (await getSetting('payment_methods') || 'bKash,Nagad').split(',');
+  if (!methods.includes(signupMethod)) return res.status(400).json({ error: 'Choose how you paid the Tk299 account-opening fee' });
+  if (!/^[A-Z0-9]{6,20}$/.test(signupTrxid)) return res.status(400).json({ error: 'Enter the TrxID of your Tk299 account-opening fee payment' });
   if (phone) {
     const e = await pool.query('SELECT id FROM users WHERE phone = $1', [phone]);
     if (e.rows.length) return res.status(409).json({ error: 'An account already exists with this number, please log in' });
@@ -387,6 +480,8 @@ app.post('/api/register', ah(async (req, res) => {
     const e = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
     if (e.rows.length) return res.status(409).json({ error: 'An account already exists with this email, please log in' });
   }
+  const used = await pool.query('SELECT id FROM signup_payments WHERE trxid = $1', [signupTrxid]);
+  if (used.rows.length) return res.status(409).json({ error: 'This TrxID has already been used for an account-opening fee' });
   let referrerId = null;
   if (ref) {
     const r = await pool.query('SELECT id FROM users WHERE referral_code = $1', [ref]);
@@ -400,23 +495,20 @@ app.post('/api/register', ah(async (req, res) => {
       code = makeReferralCode();
     }
     const r = await client.query(
-      'INSERT INTO users (name, phone, email, pin_hash, referral_code, referred_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
-      [name, phone || null, email || null, hashPin(pin), code, referrerId]
+      "INSERT INTO users (name, phone, email, pin_hash, referral_code, referred_by, status, signup_method, signup_trxid) VALUES ($1,$2,$3,$4,$5,$6,'pending',$7,$8) RETURNING id",
+      [name, phone || null, email || null, hashPin(pin), code, referrerId, signupMethod, signupTrxid]
     );
     const newId = r.rows[0].id;
-    // Referral bonus: the NEW user who registered via a referral link gets Tk20.
-    if (referrerId) {
-      await client.query('UPDATE users SET balance = balance + $1 WHERE id = $2', [REFERRAL_BONUS, newId]);
-      await client.query(
-        "INSERT INTO transactions (user_id, type, amount, description, ref_type, ref_id) VALUES ($1,'referral_bonus',$2,$3,'user',$4)",
-        [newId, REFERRAL_BONUS, 'Referral bonus — registered via a referral link', referrerId]
-      );
-    }
+    await client.query(
+      'INSERT INTO signup_payments (user_id, method, amount, trxid) VALUES ($1,$2,$3,$4)',
+      [newId, signupMethod, SIGNUP_FEE, signupTrxid]
+    );
+    // Referral bonus is NOT paid at registration: the referrer gets
+    // Tk20 only when the admin approves this account (see approve).
     return newId;
   });
-  await createSession(res, id);
-  const user = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
-  res.json({ ok: true, user: publicUser(user.rows[0]) });
+  // No session: a pending account cannot log in until the admin approves it.
+  res.json({ ok: true, pending: true, message: 'Account submitted. The admin will approve it after verifying your Tk299 account-opening fee payment.' });
 }));
 
 app.post('/api/login', ah(async (req, res) => {
@@ -435,6 +527,14 @@ app.post('/api/login', ah(async (req, res) => {
   if (!user || !verifyPin(pin, user.pin_hash)) {
     noteFailedLogin(idKey);
     return res.status(401).json({ error: 'Number/email or PIN is wrong' });
+  }
+  // v1.1: a new account cannot log in until the admin approves it
+  // (after verifying the Tk299 account-opening fee).
+  if (user.status === 'pending') {
+    return res.status(403).json({ error: 'Your account is waiting for admin approval — the admin approves it after verifying your Tk299 account-opening fee payment.' });
+  }
+  if (user.status === 'rejected') {
+    return res.status(403).json({ error: 'Your account was not approved. Please contact the admin.' });
   }
   loginLocks.delete(idKey);
   // Daily commission accrues on login (once per Dhaka day).
@@ -514,7 +614,7 @@ app.post('/api/orders', auth, ah(async (req, res) => {
     const u = await client.query('SELECT balance FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
     const balance = Number(u.rows[0].balance);
     if (balance < price) return { status: 402, body: { error: 'Not enough balance — add money first', need: price - balance } };
-    await client.query('UPDATE users SET balance = balance - $1 WHERE id = $2', [price, req.user.id]);
+    await deductBalance(client, req.user.id, price);
     const ins = await client.query(
       'INSERT INTO orders (user_id, offer_id, offer_title, operator, target_number, price) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
       [req.user.id, o.id, o.title, operator, target, price]
@@ -522,6 +622,11 @@ app.post('/api/orders', auth, ah(async (req, res) => {
     await client.query(
       "INSERT INTO transactions (user_id, type, amount, description, ref_type, ref_id) VALUES ($1,'order_payment',$2,$3,'order',$4)",
       [req.user.id, -price, 'Order #' + ins.rows[0].id + ' — ' + o.title + ' (' + operator + ') to ' + target, ins.rows[0].id]
+    );
+    // v1.1: the deducted amount goes into the SEPARATE FUND.
+    await client.query(
+      'INSERT INTO fund_entries (order_id, user_id, amount, description) VALUES ($1,$2,$3,$4)',
+      [ins.rows[0].id, req.user.id, price, 'Offer sale — ' + o.title + ' (' + operator + ')']
     );
     return { status: 200, body: { ok: true, id: ins.rows[0].id } };
   });
@@ -541,6 +646,11 @@ app.post('/api/orders/:id/cancel', auth, ah(async (req, res) => {
     await client.query(
       "INSERT INTO transactions (user_id, type, amount, description, ref_type, ref_id) VALUES ($1,'order_refund',$2,$3,'order',$4)",
       [req.user.id, Number(order.price), 'Refund — cancelled order #' + id, id]
+    );
+    // v1.1: the refunded amount leaves the separate fund again.
+    await client.query(
+      'INSERT INTO fund_entries (order_id, user_id, amount, description) VALUES ($1,$2,$3,$4)',
+      [id, req.user.id, -Number(order.price), 'Refund — cancelled order #' + id]
     );
     return { status: 200, body: { ok: true } };
   });
@@ -565,7 +675,7 @@ app.post('/api/withdrawals', auth, ah(async (req, res) => {
   const result = await withTx(async (client) => {
     const u = await client.query('SELECT balance FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
     if (Number(u.rows[0].balance) < amount) return { status: 402, body: { error: 'Not enough balance' } };
-    await client.query('UPDATE users SET balance = balance - $1 WHERE id = $2', [amount, req.user.id]);
+    await deductBalance(client, req.user.id, amount);
     const ins = await client.query(
       'INSERT INTO withdrawals (user_id, method, number, amount, charge, net) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
       [req.user.id, method, number, amount, charge, net]
@@ -586,11 +696,17 @@ app.get('/api/admin/overview', auth, staffOnly, ah(async (req, res) => {
   const ord = await pool.query("SELECT COUNT(*) AS c FROM orders WHERE status='pending'");
   const wd = await pool.query("SELECT COUNT(*) AS c FROM withdrawals WHERE status='pending'");
   const depSum = await pool.query("SELECT COALESCE(SUM(amount),0) AS s FROM deposits WHERE status='approved'");
+  const fund = await pool.query('SELECT COALESCE(SUM(amount),0) AS s FROM fund_entries');
+  const pendAcc = await pool.query("SELECT COUNT(*) AS c FROM users WHERE status='pending'");
+  const feeSum = await pool.query("SELECT COALESCE(SUM(amount),0) AS s FROM signup_payments WHERE status='approved'");
   res.json({
     users: Number(users.rows[0].c), total_balance: Number(users.rows[0].total),
     pending_deposits: Number(dep.rows[0].c), pending_orders: Number(ord.rows[0].c),
     pending_withdrawals: Number(wd.rows[0].c), approved_deposits_total: Number(depSum.rows[0].s),
     payment_number: await getSetting('payment_number'),
+    fund_total: Number(fund.rows[0].s),
+    pending_accounts: Number(pendAcc.rows[0].c),
+    signup_fees_total: Number(feeSum.rows[0].s),
   });
 }));
 
@@ -617,7 +733,9 @@ app.post('/api/admin/deposits/:id/:action', auth, staffOnly, ah(async (req, res)
       return { status: 200, body: { ok: true } };
     }
     const amount = Number(dep.amount);
-    const bonus = calcDepositBonus(amount);
+    // v1.1: instant 1% bonus on EVERY approved deposit (the old
+    // "Tk20 on deposits of Tk1000+" rule is cancelled).
+    const bonus = calcInstantBonus(amount);
     await client.query('UPDATE users SET balance = balance + $1 WHERE id = $2', [amount, dep.user_id]);
     await client.query(
       "INSERT INTO transactions (user_id, type, amount, description, ref_type, ref_id) VALUES ($1,'deposit',$2,$3,'deposit',$4)",
@@ -627,7 +745,7 @@ app.post('/api/admin/deposits/:id/:action', auth, staffOnly, ah(async (req, res)
       await client.query('UPDATE users SET balance = balance + $1 WHERE id = $2', [bonus, dep.user_id]);
       await client.query(
         "INSERT INTO transactions (user_id, type, amount, description, ref_type, ref_id) VALUES ($1,'deposit_bonus',$2,$3,'deposit',$4)",
-        [dep.user_id, bonus, 'Deposit bonus — Tk' + bonus + ' on deposit of Tk' + amount, id]
+        [dep.user_id, bonus, 'Instant bonus 1% — Tk' + bonus + ' on deposit of Tk' + amount, id]
       );
     }
     await client.query("UPDATE deposits SET status='approved', decided_at=NOW() WHERE id=$1", [id]);
@@ -663,6 +781,11 @@ app.post('/api/admin/orders/:id/:action', auth, staffOnly, ah(async (req, res) =
     await client.query(
       "INSERT INTO transactions (user_id, type, amount, description, ref_type, ref_id) VALUES ($1,'order_refund',$2,$3,'order',$4)",
       [order.user_id, Number(order.price), 'Refund — rejected order #' + id, id]
+    );
+    // v1.1: the refunded amount leaves the separate fund again.
+    await client.query(
+      'INSERT INTO fund_entries (order_id, user_id, amount, description) VALUES ($1,$2,$3,$4)',
+      [id, order.user_id, -Number(order.price), 'Refund — rejected order #' + id]
     );
     return { status: 200, body: { ok: true } };
   });
@@ -769,10 +892,173 @@ app.get('/api/admin/commissions', auth, staffOnly, ah(async (req, res) => {
   res.json(r.rows);
 }));
 
+// ---------------- v1.1: account approvals (Tk299 signup fee) ----------------
+// Staff can view pending accounts; only the admin approves/rejects them.
+app.get('/api/admin/accounts', auth, staffOnly, ah(async (req, res) => {
+  const status = req.query.status || 'pending';
+  const r = await pool.query(
+    `SELECT u.id, u.name, u.phone, u.email, u.role, u.status, u.signup_method, u.signup_trxid,
+            u.referred_by, u.created_at, s.amount AS fee_amount, s.status AS fee_status,
+            r.name AS referrer_name
+     FROM users u
+     LEFT JOIN signup_payments s ON s.user_id = u.id
+     LEFT JOIN users r ON r.id = u.referred_by
+     WHERE u.status = $1 ORDER BY u.id DESC LIMIT 200`,
+    [status]
+  );
+  res.json(r.rows);
+}));
+
+app.post('/api/admin/accounts/:id/:action', auth, adminOnly, ah(async (req, res) => {
+  const id = Number(req.params.id);
+  const action = req.params.action;
+  if (!Number.isInteger(id) || !['approve', 'reject'].includes(action)) return res.status(400).json({ error: 'Invalid request' });
+  const result = await withTx(async (client) => {
+    const u = await client.query('SELECT * FROM users WHERE id = $1 FOR UPDATE', [id]);
+    const user = u.rows[0];
+    if (!user) return { status: 404, body: { error: 'Account not found' } };
+    if (user.role === 'admin') return { status: 403, body: { error: 'Cannot change the admin account' } };
+    if (user.status !== 'pending') return { status: 409, body: { error: 'Already decided' } };
+    if (action === 'reject') {
+      await client.query("UPDATE users SET status='rejected' WHERE id=$1", [id]);
+      await client.query("UPDATE signup_payments SET status='rejected', decided_at=NOW() WHERE user_id=$1", [id]);
+      return { status: 200, body: { ok: true } };
+    }
+    await client.query("UPDATE users SET status='approved' WHERE id=$1", [id]);
+    await client.query("UPDATE signup_payments SET status='approved', decided_at=NOW() WHERE user_id=$1", [id]);
+    // v1.1 referral: the REFERRER gets Tk20 when the referred account is
+    // approved. The new user gets nothing. The Tk20 is commission-exempt
+    // (it earns no daily commission) — tracked via bonus_balance.
+    let referralPaid = 0;
+    if (user.referred_by) {
+      const already = await client.query(
+        "SELECT id FROM transactions WHERE user_id = $1 AND type = 'referral_bonus' AND ref_type = 'user' AND ref_id = $2",
+        [user.referred_by, id]
+      );
+      if (!already.rows.length) {
+        await creditBalance(client, user.referred_by, REFERRAL_BONUS, true);
+        await client.query(
+          "INSERT INTO transactions (user_id, type, amount, description, ref_type, ref_id) VALUES ($1,'referral_bonus',$2,$3,'user',$4)",
+          [user.referred_by, REFERRAL_BONUS, 'Referral commission — ' + user.name + ' joined via your link and was approved', id]
+        );
+        referralPaid = REFERRAL_BONUS;
+      }
+    }
+    return { status: 200, body: { ok: true, referral_paid: referralPaid } };
+  });
+  res.status(result.status).json(result.body);
+}));
+
+// ---------------- v1.1: separate fund ----------------
+app.get('/api/admin/fund', auth, staffOnly, ah(async (req, res) => {
+  const total = await pool.query('SELECT COALESCE(SUM(amount),0) AS s FROM fund_entries');
+  const r = await pool.query(
+    `SELECT f.*, u.name, u.phone FROM fund_entries f JOIN users u ON u.id=f.user_id
+     ORDER BY f.id DESC LIMIT 200`
+  );
+  res.json({ total: Number(total.rows[0].s), entries: r.rows });
+}));
+
+// ---------------- v1.1: PDF reports (sales + deposits, any day / month) ----------------
+function reportRange(req, res) {
+  const date = typeof req.query.date === 'string' ? req.query.date : '';
+  const month = typeof req.query.month === 'string' ? req.query.month : '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const d = new Date(date + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + 1);
+    const next = d.toISOString().slice(0, 10);
+    return { label: date, from: date + ' 00:00:00+06', to: next + ' 00:00:00+06' };
+  }
+  if (/^\d{4}-\d{2}$/.test(month)) {
+    const [y, m] = month.split('-').map(Number);
+    const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+    return { label: month, from: `${month}-01 00:00:00+06`, to: `${next}-01 00:00:00+06` };
+  }
+  return null;
+}
+function sendPdf(res, title, label, headers, rows, totalLine) {
+  const doc = new PDFDocument({ margin: 40, size: 'A4' });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${label}.pdf"`);
+  doc.pipe(res);
+  doc.fontSize(18).text('DK Top Service', { align: 'left' });
+  doc.fontSize(13).text(title + ' — ' + label);
+  doc.moveDown();
+  doc.fontSize(10);
+  const colW = [46, 120, 110, 80, 80, 80];
+  let x = 40;
+  headers.forEach((h, i) => { doc.text(h, x, doc.y, { width: colW[i], continued: false }); x += colW[i]; });
+  doc.moveDown(0.4);
+  rows.forEach((row) => {
+    let xx = 40;
+    const y = doc.y;
+    if (y > 720) doc.addPage();
+    row.forEach((cell, i) => { doc.text(String(cell ?? ''), xx, doc.y, { width: colW[i] }); xx += colW[i]; });
+    doc.moveDown(0.4);
+  });
+  doc.moveDown();
+  if (totalLine) doc.fontSize(12).text(totalLine);
+  doc.fontSize(9).text('Generated on ' + new Date().toLocaleString('en-GB') + ' (Dhaka time). DK Top Service — Contact 01833990407.');
+  doc.end();
+}
+app.get('/api/admin/reports/sales.pdf', auth, staffOnly, ah(async (req, res) => {
+  const range = reportRange(req, res);
+  if (!range) return res.status(400).json({ error: 'Give a date (YYYY-MM-DD) or a month (YYYY-MM)' });
+  const r = await pool.query(
+    `SELECT o.id, o.created_at, o.offer_title, o.operator, o.target_number, o.price, o.status, u.name, u.phone
+     FROM orders o JOIN users u ON u.id=o.user_id
+     WHERE o.created_at >= $1 AND o.created_at < $2 ORDER BY o.id ASC`,
+    [range.from, range.to]
+  );
+  const total = r.rows.reduce((s, o) => s + Number(o.price), 0);
+  const completed = r.rows.filter((o) => o.status === 'completed').reduce((s, o) => s + Number(o.price), 0);
+  sendPdf(res, 'Sales Report', range.label,
+    ['#', 'Date', 'Customer', 'Offer', 'Price', 'Status'],
+    r.rows.map((o) => [o.id, new Date(o.created_at).toLocaleDateString('en-GB'), o.name + ' (' + (o.phone || '') + ')', o.offer_title, 'Tk' + Number(o.price), o.status]),
+    `Orders: ${r.rows.length} — Total Tk${total} (completed Tk${completed})`);
+}));
+app.get('/api/admin/reports/deposits.pdf', auth, staffOnly, ah(async (req, res) => {
+  const range = reportRange(req, res);
+  if (!range) return res.status(400).json({ error: 'Give a date (YYYY-MM-DD) or a month (YYYY-MM)' });
+  const r = await pool.query(
+    `SELECT d.id, d.created_at, d.method, d.amount, d.trxid, d.status, u.name, u.phone
+     FROM deposits d JOIN users u ON u.id=d.user_id
+     WHERE d.created_at >= $1 AND d.created_at < $2 ORDER BY d.id ASC`,
+    [range.from, range.to]
+  );
+  const total = r.rows.reduce((s, d) => s + Number(d.amount), 0);
+  const approved = r.rows.filter((d) => d.status === 'approved').reduce((s, d) => s + Number(d.amount), 0);
+  sendPdf(res, 'Deposits Report', range.label,
+    ['#', 'Date', 'Customer', 'Method', 'Amount', 'Status'],
+    r.rows.map((d) => [d.id, new Date(d.created_at).toLocaleDateString('en-GB'), d.name + ' (' + (d.phone || '') + ')', d.method + ' ' + d.trxid, 'Tk' + Number(d.amount), d.status]),
+    `Deposits: ${r.rows.length} — Total Tk${total} (approved Tk${approved})`);
+}));
+
 // ---------------- Admin-only API ----------------
 app.get('/api/admin/users', auth, adminOnly, ah(async (req, res) => {
-  const r = await pool.query('SELECT id, name, phone, email, role, balance, referral_code, created_at FROM users ORDER BY id ASC');
+  const r = await pool.query('SELECT id, name, phone, email, role, status, balance, bonus_balance, referral_code, signup_method, signup_trxid, created_at FROM users ORDER BY id ASC');
   res.json(r.rows);
+}));
+app.delete('/api/admin/users/:id', auth, adminOnly, ah(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid user' });
+  const result = await withTx(async (client) => {
+    const u = await client.query('SELECT role FROM users WHERE id = $1 FOR UPDATE', [id]);
+    if (!u.rows.length) return { status: 404, body: { error: 'User not found' } };
+    if (u.rows[0].role === 'admin') return { status: 403, body: { error: 'Cannot delete the admin account' } };
+    await client.query('DELETE FROM fund_entries WHERE user_id = $1', [id]);
+    await client.query('DELETE FROM commission_log WHERE user_id = $1', [id]);
+    await client.query('DELETE FROM transactions WHERE user_id = $1', [id]);
+    await client.query('DELETE FROM withdrawals WHERE user_id = $1', [id]);
+    await client.query('DELETE FROM orders WHERE user_id = $1', [id]);
+    await client.query('DELETE FROM deposits WHERE user_id = $1', [id]);
+    await client.query('DELETE FROM signup_payments WHERE user_id = $1', [id]);
+    await client.query('DELETE FROM sessions WHERE user_id = $1', [id]);
+    await client.query('UPDATE users SET referred_by = NULL WHERE referred_by = $1', [id]);
+    await client.query('DELETE FROM users WHERE id = $1', [id]);
+    return { status: 200, body: { ok: true } };
+  });
+  res.status(result.status).json(result.body);
 }));
 app.post('/api/admin/users/:id/role', auth, adminOnly, ah(async (req, res) => {
   const id = Number(req.params.id);
@@ -794,7 +1080,8 @@ app.post('/api/admin/users/:id/balance', auth, adminOnly, ah(async (req, res) =>
     const u = await client.query('SELECT balance FROM users WHERE id = $1 FOR UPDATE', [id]);
     if (!u.rows.length) return { status: 404, body: { error: 'User not found' } };
     if (Number(u.rows[0].balance) + amount < 0) return { status: 400, body: { error: 'Balance cannot go below zero' } };
-    await client.query('UPDATE users SET balance = balance + $1 WHERE id = $2', [amount, id]);
+    if (amount < 0) await deductBalance(client, id, -amount);
+    else await client.query('UPDATE users SET balance = balance + $1 WHERE id = $2', [amount, id]);
     await client.query(
       "INSERT INTO transactions (user_id, type, amount, description) VALUES ($1,'admin_adjust',$2,$3)",
       [id, amount, 'Admin balance adjust' + (note ? ' — ' + note : '')]
@@ -844,4 +1131,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, pool, initDb, calcCommission, calcWithdraw, calcDepositBonus, makeReferralCode, dhakaDate, OPERATORS, OFFER_TYPES, ADMIN_EMAIL, CONTACT_PHONE, DEFAULT_PAYMENT_NUMBER, MIN_WITHDRAW };
+module.exports = { app, pool, initDb, calcCommission, calcCommissionBase, calcWithdraw, calcInstantBonus, makeReferralCode, dhakaDate, OPERATORS, OFFER_TYPES, ADMIN_EMAIL, CONTACT_PHONE, DEFAULT_PAYMENT_NUMBER, MIN_WITHDRAW, SIGNUP_FEE, REFERRAL_BONUS };

@@ -85,11 +85,15 @@
       <div class="row">
         <span class="badge" id="ovUsers"></span><span class="badge amber" id="ovDep"></span>
         <span class="badge amber" id="ovOrd"></span><span class="badge amber" id="ovWd"></span>
+        <span class="badge" id="ovFund"></span><span class="badge amber" id="ovAcc"></span>
         <button class="small" onclick="loadAdmin()" data-i18n="refresh">Refresh</button>
       </div>
     </div>
     <div class="tabs" style="margin-top:14px">
       <button class="on" onclick="adminTab('pending',this)" data-i18n="tabPending">Pending</button>
+      <button onclick="adminTab('accounts',this)">Accounts</button>
+      <button onclick="adminTab('fund',this)">Fund</button>
+      <button onclick="adminTab('reports',this)">Reports (PDF)</button>
       <button onclick="adminTab('offers',this)" data-i18n="tabOffers">Offers</button>
       <button onclick="adminTab('commissions',this)" data-i18n="tabCommissions">Commissions</button>
       <button id="usersTabBtn" onclick="adminTab('users',this)" data-i18n="tabUsers">Users</button>

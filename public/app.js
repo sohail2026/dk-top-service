@@ -87,16 +87,18 @@ function renderOperators() {
       <button onclick="buyOffer(${o.id})">${LANG === 'bn' ? 'কিনুন' : 'Buy Now'}</button></div>
     </div>`).join('') : `<p class="muted">${LANG === 'bn' ? 'এই ধরনের কোনো অফার নেই।' : 'No offers in this category.'}</p>`;
   document.getElementById('rulesBox').innerHTML = LANG === 'bn'
-    ? `<b>১.</b> ফোন নম্বর + ৪ সংখ্যার PIN দিয়ে রেজিস্টার করুন। রেফারেল লিংক দিয়ে খুললে নতুন ইউজার ৳২০ বোনাস পাবেন।<br>
-       <b>২.</b> <b>${esc(PUB?.payment_number || '01833990497')}</b> নম্বরে bKash/Nagad-এ Send Money করে TrxID জমা দিন — অ্যাডমিন অনুমোদন দিলে ব্যালেন্সে যোগ হবে। ৳১০০০ বা বেশি জমায় ৳২০ বোনাস।<br>
-       <b>৩.</b> ওয়ালেট ব্যালেন্সের উপর <b>প্রতিদিন ১% কমিশন</b> — ৳১০০০ থাকলে দিনে ৳১০, মাসে ৳৩০০।<br>
-       <b>৪.</b> অফার কিনলে ওয়ালেট থেকে টাকা কাটবে, অ্যাডমিন নিজে হাতে রিচার্জ/অফার দেবেন। অ্যাডমিন বাতিল করলে টাকা ফেরত পাবেন।<br>
-       <b>৫.</b> টাকা তুলতে হলে <b>কমপক্ষে ৳৫০০</b> হতে হবে, <b>৫% চার্জ</b> কাটবে (৳১০০০ তুললে ৳৯৫০ পাবেন)।`
-    : `<b>1.</b> Register with phone + 4-digit PIN. A new user who registers via a referral link gets a Tk20 bonus.<br>
-       <b>2.</b> Send money via bKash/Nagad to <b>${esc(PUB?.payment_number || '01833990497')}</b> and submit the TrxID — the admin approves it and your balance is credited. Deposits of Tk1000+ get a Tk20 bonus.<br>
-       <b>3.</b> <b>Daily commission 1%</b> on wallet balance — Tk1000 earns Tk10/day, Tk300/month.<br>
-       <b>4.</b> Buying an offer deducts from your wallet; the admin fulfils the recharge/offer manually. If the admin rejects it, you are refunded.<br>
-       <b>5.</b> Minimum withdrawal <b>Tk500</b>, <b>5% charge</b> (withdraw Tk1000, receive Tk950).`;
+    ? `<b>১.</b> ফোন নম্বর + ৪ সংখ্যার PIN দিয়ে রেজিস্টার করুন। একাউন্ট খুলতে <b>৳২৯৯</b> জমা দিতে হবে (bKash/Nagad + TrxID) — অ্যাডমিন দেখে একাউন্ট approve করলে তবেই লগইন করতে পারবেন।<br>
+       <b>২.</b> <b>${esc(PUB?.payment_number || '01833990497')}</b> নম্বরে bKash/Nagad-এ Send Money করে TrxID জমা দিন — অ্যাডমিন অনুমোদন দিলে ব্যালেন্সে যোগ হবে, সাথে সাথে <b>১% বোনাস</b> পাবেন।<br>
+       <b>৩.</b> ওয়ালেট ব্যালেন্সের উপর <b>প্রতিদিন ১% কমিশন</b> — ৳১০০০ থাকলে দিনে ৳১০, মাসে ৳৩০০। রেফারেল বোনাসের টাকায় দৈনিক কমিশন হয় না।<br>
+       <b>৪.</b> আপনার রেফারেল লিংক দিয়ে কেউ একাউন্ট খুলে approve হলে <b>আপনি ৳২০ কমিশন</b> পাবেন।<br>
+       <b>৫.</b> অফার কিনলে ওয়ালেট থেকে টাকা কাটবে, অ্যাডমিন নিজে হাতে রিচার্জ/অফার দেবেন। অ্যাডমিন বাতিল করলে টাকা ফেরত পাবেন।<br>
+       <b>৬.</b> টাকা তুলতে হলে <b>কমপক্ষে ৳৫০০</b> হতে হবে, <b>৫% চার্জ</b> কাটবে (৳১০০০ তুললে ৳৯৫০ পাবেন)।`
+    : `<b>1.</b> Register with phone + 4-digit PIN. Opening an account costs <b>Tk299</b> (bKash/Nagad + TrxID) — the admin approves your account after verifying the payment, then you can log in.<br>
+       <b>2.</b> Send money via bKash/Nagad to <b>${esc(PUB?.payment_number || '01833990497')}</b> and submit the TrxID — the admin approves it and your balance is credited, plus an <b>instant 1% bonus</b>.<br>
+       <b>3.</b> <b>Daily commission 1%</b> on wallet balance — Tk1000 earns Tk10/day, Tk300/month. Referral bonus money earns no daily commission.<br>
+       <b>4.</b> If someone registers via your referral link and gets approved, <b>you get a Tk20 commission</b>.<br>
+       <b>5.</b> Buying an offer deducts from your wallet; the admin fulfils the recharge/offer manually. If the admin rejects it, you are refunded.<br>
+       <b>6.</b> Minimum withdrawal <b>Tk500</b>, <b>5% charge</b> (withdraw Tk1000, receive Tk950).`;
 }
 function setFilter(v) { OFFER_FILTER = v; renderOperators(); }
 function renderAll() { renderOperators(); if (ME) loadWallet(); }
@@ -110,7 +112,11 @@ function openAuth(mode) {
       <label>${LANG === 'bn' ? 'ফোন নম্বর বা ইমেইল' : 'Phone number or email'}</label>
       <input name="identifier" required placeholder="01XXXXXXXXX or email">
       <label>PIN (4 digits)</label><input name="pin" required pattern="\\d{4}" maxlength="4" inputmode="numeric" type="password">
-      ${mode === 'register' ? `<label>Referral code (optional)</label><input name="ref" value="${esc(ref)}" placeholder="e.g. AB12CD">` : ''}
+      ${mode === 'register' ? `<label>Referral code (optional)</label><input name="ref" value="${esc(ref)}" placeholder="e.g. AB12CD">
+      <hr><p><b>${LANG === 'bn' ? 'একাউন্ট খোলার ফি ৳২৯৯' : 'Account-opening fee Tk299'}</b></p>
+      <p class="muted">${LANG === 'bn' ? 'এই নম্বরে ৳২৯৯ Send Money করুন, তারপর TrxID দিন। অ্যাডমিন দেখে একাউন্ট approve করবেন।' : 'Send Tk299 to this number, then enter the TrxID. The admin approves your account after verifying it.'} <b>${esc(PUB?.payment_number || '01833990497')}</b></p>
+      <label>${LANG === 'bn' ? 'ফি দিয়েছেন কিভাবে' : 'How you paid the fee'}</label><select name="signup_method"><option>bKash</option><option>Nagad</option></select>
+      <label>TrxID (৳২৯৯ ফি)</label><input name="signup_trxid" required placeholder="e.g. 9HX7K2M4PQ">` : ''}
       <div style="margin-top:14px" class="row"><button type="submit">${mode === 'login' ? t('login') : t('register')}</button>
       <button type="button" class="ghost" onclick="closeModal()">Cancel</button></div>
       <p class="muted" id="authErr"></p>
@@ -122,8 +128,13 @@ async function doAuth(e, mode) {
   try {
     const body = mode === 'login'
       ? { identifier: f.get('identifier'), pin: f.get('pin') }
-      : { name: f.get('name'), phone: f.get('identifier').includes('@') ? '' : f.get('identifier'), email: f.get('identifier').includes('@') ? f.get('identifier') : '', pin: f.get('pin'), ref: f.get('ref') };
+      : { name: f.get('name'), phone: f.get('identifier').includes('@') ? '' : f.get('identifier'), email: f.get('identifier').includes('@') ? f.get('identifier') : '', pin: f.get('pin'), ref: f.get('ref'), signup_method: f.get('signup_method'), signup_trxid: f.get('signup_trxid') };
     const j = await api(mode === 'login' ? '/api/login' : '/api/register', { method: 'POST', body: JSON.stringify(body) });
+    if (j.pending) {
+      closeModal();
+      alert(LANG === 'bn' ? 'একাউন্ট জমা হয়েছে! অ্যাডমিন ৳২৯৯ ফি যাচাই করে approve করলে লগইন করতে পারবেন।' : 'Account submitted! You can log in once the admin approves it after verifying your Tk299 fee payment.');
+      return;
+    }
     ME = j.user; closeModal(); afterLogin();
   } catch (err) { document.getElementById('authErr').textContent = err.message; }
 }
@@ -187,7 +198,7 @@ async function openDeposit() {
       <label>Method</label><select name="method">${methods.map((m) => `<option>${esc(m)}</option>`).join('')}</select>
       <label>Amount (৳)</label><input name="amount" type="number" min="1" max="1000000" required>
       <label>TrxID</label><input name="trxid" required placeholder="e.g. 9HX7K2M4PQ">
-      <p class="muted">${LANG === 'bn' ? '৳১০০০ বা বেশি জমায় ৳২০ বোনাস।' : 'Deposits of Tk1000+ get a Tk20 bonus.'}</p>
+      <p class="muted">${LANG === 'bn' ? 'প্রতিটি জমায় সাথে সাথে ১% বোনাস পাবেন।' : 'You get an instant 1% bonus on every deposit.'}</p>
       <div class="row"><button type="submit">Submit</button><button type="button" class="ghost" onclick="closeModal()">Cancel</button></div>
       <p class="muted" id="depErr"></p></form>`);
 }
@@ -224,7 +235,7 @@ async function openReferral() {
   showModal(`<h3>${t('referral')}</h3>
     <p>${LANG === 'bn' ? 'তোমার রেফারেল লিংক:' : 'Your referral link:'}</p>
     <p><b>${esc(link)}</b></p>
-    <p class="muted">${LANG === 'bn' ? 'এই লিংক দিয়ে কেউ অ্যাপ খুলে রেজিস্টার করলে সেই নতুন ইউজার ৳২০ বোনাস পাবে।' : 'A new user who registers via this link gets a Tk20 bonus.'}</p>
+    <p class="muted">${LANG === 'bn' ? 'এই লিংক দিয়ে কেউ একাউন্ট খুলে approve হলে আপনি ৳২০ কমিশন পাবেন। রেফারেল কমিশনের টাকায় দৈনিক কমিশন হয় না।' : 'If someone registers via this link and gets approved, you get a Tk20 commission. Referral commission money earns no daily commission.'}</p>
     <p><b>${LANG === 'bn' ? 'তোমার লিংকে যোগ দেওয়া ইউজার:' : 'Users who joined via your link:'}</b> ${j.referrals.length}</p>
     ${j.referrals.map((u) => `<p>${esc(u.name)} — ${esc(u.phone || '')} <span class="muted">${dt(u.created_at)}</span></p>`).join('')}
     <button class="ghost" onclick="closeModal()">Close</button>`);
@@ -235,10 +246,12 @@ let ADMIN_TAB = 'pending';
 async function loadAdmin() {
   try {
     const ov = await api('/api/admin/overview');
-    document.getElementById('ovUsers').textContent = 'Users: ' + ov.users;
+    document.getElementById('ovUsers').textContent = 'Users: ' + ov.users + ' · Total balance: ' + tk(ov.total_balance);
     document.getElementById('ovDep').textContent = 'Pending deposits: ' + ov.pending_deposits;
     document.getElementById('ovOrd').textContent = 'Pending orders: ' + ov.pending_orders;
     document.getElementById('ovWd').textContent = 'Pending withdrawals: ' + ov.pending_withdrawals;
+    document.getElementById('ovFund').textContent = 'Separate fund: ' + tk(ov.fund_total || 0);
+    document.getElementById('ovAcc').textContent = 'Pending accounts: ' + (ov.pending_accounts || 0);
     document.getElementById('adminRoleNote').textContent = ME.role === 'moderator'
       ? (LANG === 'bn' ? 'মডারেটর: জমা/অর্ডার/তোলা অনুমোদন ও অফার পরিচালনা করতে পারবেন। পেমেন্ট নম্বর, সেটিংস, ইউজার ও ব্যালেন্স বদলাতে পারবেন না।' : 'Moderator: you can approve deposits/orders/withdrawals and manage offers. You cannot change the payment number, settings, users or balances.')
       : '';
@@ -257,7 +270,25 @@ async function renderAdminTab() {
   const body = document.getElementById('adminBody');
   body.innerHTML = '<p class="muted">Loading…</p>';
   try {
-    if (ADMIN_TAB === 'pending') {
+    if (ADMIN_TAB === 'accounts') {
+      const accs = await api('/api/admin/accounts?status=pending');
+      body.innerHTML = `<h3>Pending accounts (${accs.length}) — Tk299 opening fee</h3>` + (accs.length ? `<table><tr><th>User</th><th>Fee</th><th>TrxID</th><th>Referred by</th><th></th></tr>${accs.map((a) => `<tr><td>${esc(a.name)}<br><span class="muted">${esc(a.phone || a.email || '')}</span></td><td>${esc(a.signup_method || '')} — ${tk(a.fee_amount || 299)}</td><td>${esc(a.signup_trxid || '')}</td><td>${esc(a.referrer_name || '—')}</td><td>${ME.role === 'admin' ? `<button class="small" onclick="decideAccount(${a.id},'approve')">Approve</button> <button class="small danger" onclick="decideAccount(${a.id},'reject')">Reject</button>` : '<span class="muted">Admin only</span>'}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
+    } else if (ADMIN_TAB === 'fund') {
+      const f = await api('/api/admin/fund');
+      body.innerHTML = `<h3>Separate fund — total ${tk(f.total)}</h3><p class="muted">${LANG === 'bn' ? 'অফার বিক্রির টাকা এখানে জমা হয়; বাতিল/ফেরত হলে এখান থেকে কমে।' : 'Offer-sale money is collected here; rejected/refunded orders remove it again.'}</p>`
+        + (f.entries.length ? `<table><tr><th>Date</th><th>User</th><th>Description</th><th>Amount</th></tr>${f.entries.map((e) => `<tr><td>${dt(e.created_at)}</td><td>${esc(e.name)}</td><td>${esc(e.description)}</td><td>${e.amount >= 0 ? '+' : ''}${tk(e.amount)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
+    } else if (ADMIN_TAB === 'reports') {
+      body.innerHTML = `<h3>Download PDF reports</h3>
+        <p class="muted">${LANG === 'bn' ? 'যেকোনো দিন বা মাসের বিক্রি ও জমার রিপোর্ট PDF ডাউনলোড করুন।' : 'Download sales and deposits reports for any day or month as PDF.'}</p>
+        <form onsubmit="downloadReport(event)">
+          <label>${LANG === 'bn' ? 'দিন (YYYY-MM-DD) বা মাস (YYYY-MM)' : 'Day (YYYY-MM-DD) or month (YYYY-MM)'}</label>
+          <input name="period" required placeholder="2026-12-07 or 2026-12" pattern="\\d{4}-\\d{2}(-\\d{2})?">
+          <div class="row" style="margin-top:12px">
+            <button type="submit" name="kind" value="sales">Sales PDF</button>
+            <button type="submit" name="kind" value="deposits" class="ghost">Deposits PDF</button>
+          </div>
+          <p class="muted" id="repErr"></p></form>`;
+    } else if (ADMIN_TAB === 'pending') {
       const [deps, ords, wds] = await Promise.all([api('/api/admin/deposits?status=pending'), api('/api/admin/orders?status=pending'), api('/api/admin/withdrawals?status=pending')]);
       body.innerHTML = `<h3>Deposits (${deps.length})</h3>` + (deps.length ? `<table><tr><th>User</th><th>Method</th><th>Amount</th><th>TrxID</th><th></th></tr>${deps.map((d) => `<tr><td>${esc(d.name)}<br><span class="muted">${esc(d.phone || d.email || '')}</span></td><td>${esc(d.method)}</td><td>${tk(d.amount)}</td><td>${esc(d.trxid)}</td><td><button class="small" onclick="decide('deposits',${d.id},'approve')">Approve</button> <button class="small danger" onclick="decide('deposits',${d.id},'reject')">Reject</button></td></tr>`).join('')}</table>` : '<p class="muted">—</p>')
         + `<h3>Orders (${ords.length})</h3>` + (ords.length ? `<table><tr><th>User</th><th>Offer</th><th>Number</th><th>Price</th><th></th></tr>${ords.map((o) => `<tr><td>${esc(o.name)}</td><td>${esc(o.offer_title)} (${esc(o.operator)})</td><td>${esc(o.target_number)}</td><td>${tk(o.price)}</td><td><button class="small" onclick="decide('orders',${o.id},'complete')">Complete</button> <button class="small danger" onclick="decide('orders',${o.id},'reject')">Reject &amp; refund</button></td></tr>`).join('')}</table>` : '<p class="muted">—</p>')
@@ -273,7 +304,7 @@ async function renderAdminTab() {
         + (cs.length ? `<table style="margin-top:10px"><tr><th>User</th><th>Date</th><th>Balance before</th><th>Commission</th></tr>${cs.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.commission_date)}</td><td>${tk(c.balance_before)}</td><td>${tk(c.amount)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
     } else if (ADMIN_TAB === 'users') {
       const users = await api('/api/admin/users');
-      body.innerHTML = `<table><tr><th>Name</th><th>Contact</th><th>Role</th><th>Balance</th><th></th></tr>${users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.phone || u.email || '')}</td><td>${esc(u.role)}</td><td>${tk(u.balance)}</td><td>${u.role !== 'admin' ? `<button class="small" onclick="setRole(${u.id},'${u.role === 'moderator' ? 'customer' : 'moderator'}')">${u.role === 'moderator' ? 'Remove moderator' : 'Make moderator'}</button> <button class="small" onclick="adjustBalance(${u.id})">Adjust balance</button>` : ''}</td></tr>`).join('')}</table>`;
+      body.innerHTML = `<table><tr><th>Name</th><th>Contact</th><th>Role</th><th>Status</th><th>Balance</th><th></th></tr>${users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.phone || u.email || '')}</td><td>${esc(u.role)}</td><td>${esc(u.status || 'approved')}</td><td>${tk(u.balance)}</td><td>${u.role !== 'admin' ? `<button class="small" onclick="setRole(${u.id},'${u.role === 'moderator' ? 'customer' : 'moderator'}')">${u.role === 'moderator' ? 'Remove moderator' : 'Make moderator'}</button> <button class="small" onclick="adjustBalance(${u.id})">Adjust balance</button> <button class="small danger" onclick="deleteUser(${u.id},'${esc(u.name)}')">Delete</button>` : ''}</td></tr>`).join('')}</table>`;
     } else if (ADMIN_TAB === 'settings') {
       const s = await api('/api/admin/settings');
       body.innerHTML = `<form onsubmit="saveSettings(event)">
@@ -293,6 +324,33 @@ async function renderAdminTab() {
 async function decide(kind, id, action) {
   await api('/api/admin/' + kind + '/' + id + '/' + action, { method: 'POST' });
   loadAdmin(); loadWallet();
+}
+async function decideAccount(id, action) {
+  const j = await api('/api/admin/accounts/' + id + '/' + action, { method: 'POST' });
+  alert(action === 'approve' ? 'Account approved.' + (j.referral_paid ? ' Referrer got Tk' + j.referral_paid + ' commission.' : '') : 'Account rejected.');
+  loadAdmin();
+}
+async function deleteUser(id, name) {
+  if (!confirm('Delete user "' + name + '" and all their records? This cannot be undone.')) return;
+  await api('/api/admin/users/' + id, { method: 'DELETE' });
+  loadAdmin();
+}
+async function downloadReport(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const period = (f.get('period') || '').trim();
+  const kind = e.submitter ? e.submitter.value : 'sales';
+  const q = period.length === 7 ? 'month=' + period : 'date=' + period;
+  try {
+    const r = await fetch('/api/admin/reports/' + kind + '.pdf?' + q);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Download failed');
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = kind + '-' + period + '.pdf';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch (err) { document.getElementById('repErr').textContent = err.message; }
 }
 async function runCommission() {
   const j = await api('/api/admin/commission/run', { method: 'POST' });
