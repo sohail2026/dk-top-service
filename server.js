@@ -344,19 +344,19 @@ CREATE INDEX IF NOT EXISTS fund_entries_idx ON fund_entries (created_at);
     }
     console.log('Seeded', SEED_OFFERS.length, 'offers.');
   }
-  // v1.2.1 migration: databases seeded before v1.2.1 have 13 offers and no
-  // drive/combo offers at all, so the Drive detail view was empty. Add the
-  // 3 drive/combo offers once (fresh installs already got them above).
-  const driveCount = await pool.query("SELECT COUNT(*) AS c FROM offers WHERE type IN ('drive','combo')");
-  if (Number(driveCount.rows[0].c) === 0) {
-    const driveOffers = SEED_OFFERS.filter((o) => o.type === 'drive' || o.type === 'combo');
-    for (const o of driveOffers) {
-      await pool.query(
-        'INSERT INTO offers (operator, type, title, title_bn, description, price, validity_days, details) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-        [o.operator, o.type, o.title, o.title_bn, o.description, o.price, o.validity_days, o.details]
-      );
-    }
-    console.log('Seeded', driveOffers.length, 'drive/combo offers (v1.2.1 migration).');
+  // v1.2.1 migration (fixed in v1.3): databases seeded before v1.2.1 have
+  // 13 offers and no drive/combo offers at all, so the Drive detail view
+  // was empty. Add any missing drive/combo offers by title — the old
+  // count==0 check skipped the whole migration when even one drive
+  // offer already existed, so a DB with one drive offer never got the
+  // other two. The title check makes this idempotent: no duplicates.
+  const driveOffers = SEED_OFFERS.filter((o) => o.type === 'drive' || o.type === 'combo');
+  for (const o of driveOffers) {
+    await pool.query(
+      `INSERT INTO offers (operator, type, title, title_bn, description, price, validity_days, details)
+       SELECT $1,$2,$3,$4,$5,$6,$7,$8 WHERE NOT EXISTS (SELECT 1 FROM offers WHERE title = $3)`,
+      [o.operator, o.type, o.title, o.title_bn, o.description, o.price, o.validity_days, o.details]
+    );
   }
   // v1.2: seed the 6 services (manageable by admin) and the default
   // "How it works" notice (admin-editable in Settings).
@@ -492,7 +492,17 @@ function noteFailedLogin(id) {
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '2mb' })); // bill-photo uploads (base64, max ~600 KB decoded)
-app.use(express.static(path.join(__dirname, 'public')));
+// v1.3 PWA: the manifest must be served as application/manifest+json
+// (some browsers/CDNs serve .webmanifest as octet-stream otherwise,
+// which breaks installability checks).
+app.use(express.static(path.join(__dirname, 'public'), {
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('.webmanifest')) res.setHeader('Content-Type', 'application/manifest+json');
+    // The service worker must always be fresh, or a new deploy's shell
+    // can stay cached behind the old worker.
+    if (filePath.endsWith('/sw.js')) res.setHeader('Cache-Control', 'no-cache');
+  },
+}));
 
 async function createSession(req, res, userId) {
   const token = crypto.randomBytes(32).toString('hex');

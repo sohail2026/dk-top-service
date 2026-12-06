@@ -16,6 +16,11 @@ const I18N = {
     tabPending: 'Pending', tabOffers: 'Offers', tabCommissions: 'Commissions', tabUsers: 'Users', tabSettings: 'Settings',
     rulesTitle: 'How it works', contactTitle: 'Contact Us', phone: 'Phone:', address: 'Address:', hours: 'Working Hours:',
     footerNote: 'Web app only — not on the Play Store. Recharge, internet and bill payment in one place.',
+    installApp: 'Install App',
+    installTitle: 'Install DK Top Service on your phone',
+    installHow: 'Chrome menu (⋮) → "Install app" or "Add to Home Screen". The app icon will appear on your home screen and open full-screen, like a Play Store app — no Play Store needed.',
+    installHowIos: 'On iPhone: tap Share (↑) in Safari → "Add to Home Screen". The app icon will appear on your home screen.',
+    installDone: 'App installed!',
   },
   bn: {
     tagline: 'টেলিকম রিচার্জ ও অফার', navOperators: 'অপারেটর', navServices: 'সার্ভিস',
@@ -33,6 +38,11 @@ const I18N = {
     tabPending: 'যাচাই বাকি', tabOffers: 'অফার', tabCommissions: 'কমিশন', tabUsers: 'ইউজার', tabSettings: 'সেটিংস',
     rulesTitle: 'কীভাবে কাজ করে', contactTitle: 'যোগাযোগ', phone: 'ফোন:', address: 'ঠিকানা:', hours: 'কাজের সময়:',
     footerNote: 'শুধু ওয়েব অ্যাপ — Play Store-এ নেই। রিচার্জ, ইন্টারনেট ও বিল পেমেন্ট এক জায়গায়।',
+    installApp: 'অ্যাপ ইনস্টল করুন',
+    installTitle: 'ফোনে DK Top Service অ্যাপ ইনস্টল করুন',
+    installHow: 'Chrome মেনু (⋮) → "Install app" বা "Add to Home Screen" চাপুন। অ্যাপের আইকন হোম স্ক্রিনে বসে যাবে, Play Store-এর অ্যাপের মতো ফুল-স্ক্রিনে খুলবে — Play Store লাগবে না।',
+    installHowIos: 'iPhone-এ: Safari-তে Share (↑) চাপুন → "Add to Home Screen"। অ্যাপের আইকন হোম স্ক্রিনে বসে যাবে।',
+    installDone: 'অ্যাপ ইনস্টল হয়েছে!',
   },
 };
 let LANG = localStorage.getItem('dkt_lang') || 'en';
@@ -622,6 +632,8 @@ async function loadPublic() {
 }
 (async function boot() {
   applyLang();
+  updateInstallBtn();
+  registerServiceWorker();
   // v1.2.1: a failed /api/public (e.g. cold start on free hosting) must
   // NOT abort the boot — the session restore below still has to run, or
   // a reload looks like a logout.
@@ -629,3 +641,43 @@ async function loadPublic() {
   try { const me = await api('/api/me'); ME = me.user; PUB.payment_number = me.payment_number; afterLogin(); }
   catch { afterLogin(); }
 })();
+
+// ---- PWA install (v1.3): Chrome "Install app" / Add to Home Screen ----
+// The button is visible unless the app already runs standalone
+// (installed). Clicking it uses Chrome's install prompt when available,
+// otherwise it shows how to install from the browser menu.
+let deferredInstallPrompt = null;
+function isStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+function updateInstallBtn() {
+  const b = document.getElementById('installBtn');
+  if (b) b.classList.toggle('hidden', isStandalone());
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  updateInstallBtn();
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  updateInstallBtn();
+});
+async function installApp() {
+  if (deferredInstallPrompt) {
+    const p = deferredInstallPrompt;
+    deferredInstallPrompt = null;
+    p.prompt();
+    try { const choice = await p.userChoice; if (choice && choice.outcome === 'accepted') updateInstallBtn(); } catch (_) {}
+    return;
+  }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  showModal(`<h3>${esc(t('installTitle'))}</h3><p>${esc(ios ? t('installHowIos') : t('installHow'))}</p><div class="row"><button type="button" onclick="closeModal()">OK</button></div>`);
+}
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('/sw.js').then((reg) => {
+    // Check for an update on every load so a new deploy replaces the old shell.
+    if (reg && typeof reg.update === 'function') reg.update().catch(() => {});
+  }).catch(() => {});
+}

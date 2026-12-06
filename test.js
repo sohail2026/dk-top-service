@@ -514,6 +514,78 @@ async function integration() {
     assert.ok(html.includes('DK Top Service'));
   });
 
+  // ---- v1.3 PWA install ----
+  await icheck('v1.3: manifest served as application/manifest+json with PWA fields', async () => {
+    const m = await callRaw(null, '/manifest.webmanifest');
+    assert.strictEqual(m.status, 200);
+    assert.ok(m.contentType.includes('application/manifest+json'), m.contentType);
+    const man = JSON.parse(m.buf.toString());
+    assert.strictEqual(man.name, 'DK Top Service');
+    assert.strictEqual(man.short_name, 'DK Top Service');
+    assert.strictEqual(man.display, 'standalone');
+    assert.strictEqual(man.start_url, '/');
+    assert.strictEqual(man.theme_color, '#0b5ed7');
+    assert.ok(Array.isArray(man.icons) && man.icons.length >= 3);
+    assert.ok(man.icons.some((i) => i.sizes === '192x192'));
+    assert.ok(man.icons.some((i) => i.sizes === '512x512' && i.purpose === 'any'));
+    assert.ok(man.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'));
+  });
+  await icheck('v1.3: manifest icons + apple touch icon are served as PNG', async () => {
+    for (const p of ['/icon-192.png', '/icon-512.png', '/icon-512-maskable.png', '/apple-touch-icon.png', '/logo.png']) {
+      const r = await callRaw(null, p);
+      assert.strictEqual(r.status, 200, p);
+      assert.ok(r.contentType.includes('image/png'), p + ' -> ' + r.contentType);
+      assert.ok(r.buf.length > 1000, p + ' too small');
+    }
+  });
+  await icheck('v1.3: sw.js served and never caches API calls', async () => {
+    const r = await callRaw(null, '/sw.js');
+    assert.strictEqual(r.status, 200);
+    assert.ok(r.contentType.includes('javascript'), r.contentType);
+    const js = r.buf.toString();
+    assert.ok(js.includes('dk-top-service-v1.3.0'), 'versioned cache name missing');
+    assert.ok(js.includes("startsWith('/api/')"), 'API bypass missing');
+    assert.ok(js.includes("'/index.html'"), 'offline shell fallback missing');
+  });
+  await icheck('v1.3: home HTML links manifest, theme-color, touch icon and Install button', async () => {
+    const home = await callRaw(null, '/');
+    assert.strictEqual(home.status, 200);
+    const html = home.buf.toString();
+    assert.ok(html.includes('rel="manifest"'), 'manifest link missing');
+    assert.ok(html.includes('manifest.webmanifest'), 'manifest href missing');
+    assert.ok(html.includes('name="theme-color" content="#0b5ed7"'), 'theme-color missing');
+    assert.ok(html.includes('rel="apple-touch-icon"'), 'apple touch icon missing');
+    assert.ok(html.includes('id="installBtn"'), 'Install button missing');
+  });
+  await icheck('v1.3: app.js registers the service worker and handles the install prompt', async () => {
+    const r = await callRaw(null, '/app.js');
+    assert.strictEqual(r.status, 200);
+    const js = r.buf.toString();
+    assert.ok(js.includes("register('/sw.js')"), 'SW registration missing');
+    assert.ok(js.includes('beforeinstallprompt'), 'install prompt handler missing');
+    assert.ok(js.includes('function installApp'), 'installApp missing');
+    assert.ok(js.includes('appinstalled'), 'appinstalled handler missing');
+    assert.ok(js.includes('display-mode: standalone'), 'standalone check missing');
+  });
+  await icheck('v1.3: drive-seed migration adds missing offers BY TITLE (no duplicates)', async () => {
+    // Simulate the live v1.2.1 state: one stray drive offer exists and one
+    // seeded drive offer is missing. Re-running initDb must restore the
+    // missing one and must NOT duplicate any existing title.
+    await pool.query("DELETE FROM offers WHERE title = 'Drive Special 20GB'");
+    await pool.query("INSERT INTO offers (operator, type, title, description, price, validity_days, details) VALUES ('All','drive','2','stray drive offer',3,1,'3GB, 24h')");
+    await initDb();
+    const rows = await pool.query("SELECT title, COUNT(*) AS c FROM offers WHERE type IN ('drive','combo') GROUP BY title ORDER BY title");
+    const byTitle = Object.fromEntries(rows.rows.map((r) => [r.title, Number(r.c)]));
+    assert.strictEqual(byTitle['Drive Pack 5GB'], 1, 'Drive Pack 5GB duplicated or missing');
+    assert.strictEqual(byTitle['Drive Combo 10GB + 200 Min'], 1, 'Drive Combo duplicated or missing');
+    assert.strictEqual(byTitle['Drive Special 20GB'], 1, 'Drive Special 20GB was not restored');
+    assert.strictEqual(byTitle['2'], 1, 'stray drive offer changed');
+    const pub = await call(null, '/api/public');
+    assert.strictEqual(pub.body.offers.filter((o) => o.type === 'drive' || o.type === 'combo').length, 4);
+    // Clean up the stray offer so the suite ends on the seeded state.
+    await pool.query("DELETE FROM offers WHERE title = '2'");
+  });
+
   server.close();
   await pool.end();
 }

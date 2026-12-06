@@ -4,6 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DK Top Service — Telecom Recharge & Offers</title>
+<meta name="theme-color" content="#0b5ed7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="DK Top Service">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -16,6 +22,7 @@
     <a href="#offers" data-i18n="navOffers">Offers</a>
     <a href="#contact" data-i18n="navContact">Contact</a>
     <span id="userChip" class="hidden"></span>
+    <button class="ghost" id="installBtn" onclick="installApp()" data-i18n="installApp">Install App</button>
     <button class="langbtn" id="langBtn" onclick="toggleLang()">বাংলা</button>
     <button class="ghost" id="loginBtn" onclick="openAuth('login')" data-i18n="login">Log in</button>
     <button id="registerBtn" onclick="openAuth('register')" data-i18n="register">Register</button>

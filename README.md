@@ -66,6 +66,18 @@ Owner: Tahsan Ahmad Sohel · Contact: 01833990407 · Dhaka, Bangladesh
   fulfils every order manually.** This is stated in the app's help text,
   but the home page (top line and footer) no longer says so, per the
   owner's request.
+- **Install from Chrome (v1.3 PWA):** no Play Store needed — in Chrome,
+  tap the **Install App** button in the header (or Chrome menu →
+  "Install app" / "Add to Home Screen") and the app icon appears on
+  the home screen and opens full-screen, like a Play Store app. iPhone:
+  Safari → Share → "Add to Home Screen". The app ships a web manifest
+  (`/manifest.webmanifest`, icons 192/512 + maskable, theme `#0b5ed7`)
+  and a service worker (`/sw.js`) that caches only the app shell
+  (HTML/CSS/JS/logo/icons) so the app opens offline — API calls are
+  never cached, so balances, orders and logins always hit the network.
+  The drive-offer seed migration now inserts by title, so a database
+  that already has one drive offer still gets the other two (the old
+  count==0 check skipped them).
 - **Withdraw:** minimum **Tk500**, **5% charge** (withdraw Tk1000,
   receive Tk950). Admin approves (money sent manually) or rejects
   (full refund).
@@ -175,7 +187,9 @@ DATABASE_URL='postgresql://.../dk_top_service_test' ADMIN_PIN='1234' npm test
   still true.)
 - Bill photos are stored as base64 in the database (max 600 KB each);
   very many bill photos will grow the database.
-- No Play Store listing — this is a web app. Publishing on Play Store
-  needs a $25 Google Play Developer account + APK/AAB + Google review.
+- No Play Store listing — this is a web app, but it installs from
+  Chrome as a PWA (v1.3: Install App button, no fee). Publishing on
+  Play Store needs a $25 Google Play Developer account + APK/AAB +
+  Google review.
 - Daily 1% commission is user-chosen; see the sustainability warning
   above.
