@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DK Top Service — Telecom Recharge & Offers</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <img class="logo" src="/logo.png" alt="DK Top Service logo">
+  <div class="brand">DK Top Service<small data-i18n="tagline">Telecom Recharge &amp; Offers</small></div>
+  <nav>
+    <a href="#operators" data-i18n="navOperators">Operators</a>
+    <a href="#services" data-i18n="navServices">Services</a>
+    <a href="#offers" data-i18n="navOffers">Offers</a>
+    <a href="#contact" data-i18n="navContact">Contact</a>
+    <span id="userChip" class="hidden"></span>
+    <button class="langbtn" id="langBtn" onclick="toggleLang()">বাংলা</button>
+    <button class="ghost" id="loginBtn" onclick="openAuth('login')" data-i18n="login">Log in</button>
+    <button id="registerBtn" onclick="openAuth('register')" data-i18n="register">Register</button>
+    <button class="ghost hidden" id="logoutBtn" onclick="logout()" data-i18n="logout">Log out</button>
+  </nav>
+</header>
+
+<div class="hero">
+  <div class="wrap">
+    <h1 data-i18n="heroTitle">Premium Telecom Solutions for Modern Bangladesh</h1>
+    <p data-i18n="heroSub">All mobile operator services, recharge, internet and telecom solutions in one platform. Premium service at your fingertips.</p>
+    <div class="cta">
+      <button onclick="scrollToId('offers')" data-i18n="explore">Explore Services</button>
+      <button class="ghost" onclick="scrollToId('contact')" data-i18n="contactUs">Contact Us</button>
+    </div>
+    <p class="muted" style="color:#dbe7ff;margin-top:16px" data-i18n="heroNote">No auto-recharge API: the admin fulfils every order manually after you pay from your wallet.</p>
+  </div>
+</div>
+
+<main class="wrap">
+  <section id="operators">
+    <h2 data-i18n="operatorsTitle">Top Service Telecom Operators</h2>
+    <p class="sub" data-i18n="operatorsSub">All operators are active.</p>
+    <div class="grid" id="operatorGrid"></div>
+  </section>
+
+  <section id="services">
+    <h2 data-i18n="servicesTitle">Our Services</h2>
+    <p class="sub" data-i18n="servicesSub">Our services to simplify your communication and digital life.</p>
+    <div class="grid" id="serviceGrid"></div>
+  </section>
+
+  <section id="offers">
+    <h2 data-i18n="offersTitle">Internet, SMS &amp; Minute Offers</h2>
+    <p class="sub" data-i18n="offersSub">Attractive internet, SMS and minute offers. Prices change daily — the admin updates them from the panel.</p>
+    <div class="tabs" id="offerTabs"></div>
+    <div class="grid" id="offerGrid"></div>
+  </section>
+
+  <section id="wallet" class="hidden">
+    <h2 data-i18n="walletTitle">My Wallet</h2>
+    <div class="card">
+      <div class="muted" data-i18n="balance">Balance</div>
+      <div class="bigbal">৳<span id="balance">0</span></div>
+      <div class="row" style="margin-top:8px">
+        <span class="badge" id="refBadge"></span>
+        <span class="muted" id="commissionNote"></span>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button onclick="openDeposit()" data-i18n="addMoney">Add Money</button>
+        <button class="ghost" onclick="openWithdraw()" data-i18n="withdraw">Withdraw</button>
+        <button class="ghost" onclick="openReferral()" data-i18n="referral">Referral</button>
+      </div>
+    </div>
+    <div class="grid" style="margin-top:14px">
+      <div class="card"><h3 data-i18n="myOrders">My Orders</h3><div id="myOrders"></div></div>
+      <div class="card"><h3 data-i18n="myDeposits">My Deposits</h3><div id="myDeposits"></div></div>
+      <div class="card"><h3 data-i18n="myWithdrawals">My Withdrawals</h3><div id="myWithdrawals"></div></div>
+      <div class="card"><h3 data-i18n="transactions">Transactions</h3><div id="myTx"></div></div>
+    </div>
+  </section>
+
+  <section id="admin" class="hidden">
+    <h2 data-i18n="adminTitle">Admin Panel</h2>
+    <p class="sub" id="adminRoleNote"></p>
+    <div class="card">
+      <div class="row">
+        <span class="badge" id="ovUsers"></span><span class="badge amber" id="ovDep"></span>
+        <span class="badge amber" id="ovOrd"></span><span class="badge amber" id="ovWd"></span>
+        <button class="small" onclick="loadAdmin()" data-i18n="refresh">Refresh</button>
+      </div>
+    </div>
+    <div class="tabs" style="margin-top:14px">
+      <button class="on" onclick="adminTab('pending',this)" data-i18n="tabPending">Pending</button>
+      <button onclick="adminTab('offers',this)" data-i18n="tabOffers">Offers</button>
+      <button onclick="adminTab('commissions',this)" data-i18n="tabCommissions">Commissions</button>
+      <button id="usersTabBtn" onclick="adminTab('users',this)" data-i18n="tabUsers">Users</button>
+      <button id="settingsTabBtn" onclick="adminTab('settings',this)" data-i18n="tabSettings">Settings</button>
+    </div>
+    <div class="card" id="adminBody"></div>
+  </section>
+
+  <section id="rules">
+    <h2 data-i18n="rulesTitle">How it works</h2>
+    <div class="notice" id="rulesBox"></div>
+  </section>
+
+  <section id="contact">
+    <h2 data-i18n="contactTitle">Contact Us</h2>
+    <div class="card">
+      <p><b data-i18n="phone">Phone:</b> <a href="tel:01833990407">01833990407</a></p>
+      <p><b>Email:</b> <a href="mailto:amilih933@gmail.com">amilih933@gmail.com</a></p>
+      <p><b data-i18n="address">Address:</b> Dhaka, Bangladesh</p>
+      <p><b data-i18n="hours">Working Hours:</b> Sat–Thu: 9AM–6PM</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <h3>DK Top Service</h3>
+    <p>© 2026 DK Top Service. All rights reserved.</p>
+    <p class="muted" style="color:#9db6e8" data-i18n="footerNote">Web app only — not on the Play Store. Recharge and offers are fulfilled manually by the admin; there is no automatic telecom API.</p>
+  </div>
+</footer>
+
+<div class="modal hidden" id="modal"><div class="box" id="modalBox"></div></div>
+<script src="/app.js"></script>
+</body>
+</html>
