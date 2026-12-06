@@ -5,7 +5,6 @@ const I18N = {
     navOffers: 'Offers', navContact: 'Contact', login: 'Log in', register: 'Register', logout: 'Log out',
     heroTitle: 'Premium Telecom Solutions for Modern Bangladesh',
     heroSub: 'All mobile operator services, recharge, internet and telecom solutions in one platform. Premium service at your fingertips.',
-    heroNote: 'No auto-recharge API: the admin fulfils every order manually after you pay from your wallet.',
     explore: 'Explore Services', contactUs: 'Contact Us',
     operatorsTitle: 'Top Service Telecom Operators', operatorsSub: 'All operators are active.',
     servicesTitle: 'Our Services', servicesSub: 'Our services to simplify your communication and digital life.',
@@ -23,7 +22,6 @@ const I18N = {
     navOffers: 'অফার', navContact: 'যোগাযোগ', login: 'লগইন', register: 'রেজিস্টার', logout: 'লগ আউট',
     heroTitle: 'আধুনিক বাংলাদেশের জন্য প্রিমিয়াম টেলিকম সলিউশন',
     heroSub: 'সব মোবাইল অপারেটরের সার্ভিস, রিচার্জ, ইন্টারনেট ও টেলিকম সলিউশন এক প্ল্যাটফর্মে।',
-    heroNote: 'অটো রিচার্জ API নেই: ওয়ালেট থেকে পেমেন্টের পর অ্যাডমিন নিজে হাতে প্রত্যেক অর্ডার দেন।',
     explore: 'সার্ভিস দেখুন', contactUs: 'যোগাযোগ করুন',
     operatorsTitle: 'টেলিকম অপারেটর', operatorsSub: 'সব অপারেটর চালু আছে।',
     servicesTitle: 'আমাদের সার্ভিস', servicesSub: 'আপনার যোগাযোগ ও ডিজিটাল জীবন সহজ করতে আমাদের সার্ভিস।',
@@ -38,15 +36,18 @@ const I18N = {
   },
 };
 let LANG = localStorage.getItem('dkt_lang') || 'en';
-let ME = null, OFFERS = [], PUB = null, OFFER_FILTER = 'all';
-const SERVICES = [
-  ['Mobile Recharge', 'মোবাইল রিচার্জ', 'Instant FlexiLoad recharge for all operators with a secure wallet.', 'GP, Robi, Airtel, Banglalink, Teletalk, Skitto, Brilliant, Ryze'],
-  ['Internet Packages', 'ইন্টারনেট প্যাকেজ', 'Data packs for every need, from daily to monthly validity.', 'Daily, weekly and monthly packs — all operators'],
-  ['Drive & Special Offers', 'ড্রাইভ ও স্পেশাল অফার', 'Drive packs, minute offers and combo deals at the lowest prices.', 'Promotional drive packs, minute & combo offers'],
-  ['Bill Payment', 'বিল পেমেন্ট', 'Pay electricity bills online without visiting the office.', 'Palli Bidyut, DPDC & DESCO postpaid bills'],
-  ['Mobile Banking', 'মোবাইল ব্যাংকিং', 'Send money to any mobile banking account in seconds.', 'bKash, Nagad, Rocket, Upay, Sure Cash'],
-  ['Add Money & Cash Out', 'টাকা যোগ ও ক্যাশ আউট', 'Top up your wallet and withdraw anytime.', 'Add money via mobile banking, 24/7 withdrawal request'],
+let ME = null, OFFERS = [], PUB = null, OFFER_FILTER = 'all', OV = null;
+const SERVICE_TYPES = { recharge: ['recharge'], internet: ['internet'], drive: ['drive', 'combo'], bill: [], banking: [], addmoney: [] };
+// Fallback if the server has no services yet (v1.2 seeds them in the DB).
+const SERVICES_FALLBACK = [
+  { key: 'recharge', title: 'Mobile Recharge', title_bn: 'মোবাইল রিচার্জ', description: 'Instant FlexiLoad recharge for all operators with a secure wallet.', details: 'GP, Robi, Airtel, Banglalink, Teletalk, Skitto, Brilliant, Ryze' },
+  { key: 'internet', title: 'Internet Packages', title_bn: 'ইন্টারনেট প্যাকেজ', description: 'Data packs for every need, from daily to monthly validity.', details: 'Daily, weekly and monthly packs — all operators' },
+  { key: 'drive', title: 'Drive & Special Offers', title_bn: 'ড্রাইভ ও স্পেশাল অফার', description: 'Drive packs, minute offers and combo deals at the lowest prices.', details: 'Promotional drive packs, minute & combo offers' },
+  { key: 'bill', title: 'Bill Payment', title_bn: 'বিল পেমেন্ট', description: 'Pay electricity bills online without visiting the office.', details: 'Palli Bidyut, DPDC & DESCO postpaid bills' },
+  { key: 'banking', title: 'Mobile Banking', title_bn: 'মোবাইল ব্যাংকিং', description: 'Send money to any mobile banking account in seconds.', details: 'bKash, Nagad, Rocket, Upay, Sure Cash' },
+  { key: 'addmoney', title: 'Add Money & Cash Out', title_bn: 'টাকা যোগ ও ক্যাশ আউট', description: 'Top up your wallet and withdraw anytime.', details: 'Add money via mobile banking, 24/7 withdrawal request' },
 ];
+const SERVICES = () => (PUB && PUB.services && PUB.services.length ? PUB.services : SERVICES_FALLBACK);
 const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.en[k] || k;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tk = (n) => '৳' + Number(n).toLocaleString('en-US');
@@ -71,12 +72,14 @@ document.getElementById('modal').addEventListener('click', (e) => { if (e.target
 function renderOperators() {
   document.getElementById('operatorGrid').innerHTML = (PUB?.operators || []).map((o) =>
     `<div class="card op"><span class="dot">${esc(o[0])}</span>${esc(o)} <span class="badge green">Active</span></div>`).join('');
-  document.getElementById('serviceGrid').innerHTML = SERVICES.map((s) =>
-    `<div class="card"><h3>${esc(LANG === 'bn' ? s[1] : s[0])}</h3><p>${esc(s[2])}</p><p class="muted">${esc(s[3])}</p></div>`).join('');
+  // v1.2: service cards are clickable — they open a detail view.
+  document.getElementById('serviceGrid').innerHTML = SERVICES().map((s) =>
+    `<div class="card" style="cursor:pointer" onclick="openService('${esc(s.key)}')"><h3>${esc(LANG === 'bn' ? (s.title_bn || s.title) : s.title)}</h3><p>${esc(s.description)}</p><p class="muted">${esc(s.details || '')}</p><p class="muted">${LANG === 'bn' ? 'ভিতরে দেখুন →' : 'See inside →'}</p></div>`).join('');
   const types = [['all', 'All / সব'], ['recharge', 'Recharge'], ['internet', 'Internet'], ['sms', 'SMS'], ['minute', 'Minutes'], ['drive', 'Drive'], ['combo', 'Combo']];
   document.getElementById('offerTabs').innerHTML = types.map(([v, l]) =>
     `<button class="${OFFER_FILTER === v ? 'on' : ''}" onclick="setFilter('${v}')">${l}</button>`).join('');
   const list = OFFERS.filter((o) => OFFER_FILTER === 'all' || o.type === OFFER_FILTER);
+  const canBuy = ME && ME.role === 'customer';
   document.getElementById('offerGrid').innerHTML = list.length ? list.map((o) => `
     <div class="card">
       <span class="badge">${esc(o.operator)} · ${esc(o.type)}</span>
@@ -84,24 +87,103 @@ function renderOperators() {
       <p>${esc(o.description)}${o.details ? ' — ' + esc(o.details) : ''}</p>
       <p class="muted">${o.validity_days ? 'Validity: ' + o.validity_days + ' days' : 'No expiry'}</p>
       <div class="row" style="justify-content:space-between"><span class="price">${tk(o.price)}</span>
-      <button onclick="buyOffer(${o.id})">${LANG === 'bn' ? 'কিনুন' : 'Buy Now'}</button></div>
+      ${canBuy ? `<button onclick="buyOffer(${o.id})">${LANG === 'bn' ? 'কিনুন' : 'Buy Now'}</button>` : `<span class="muted">${ME ? (LANG === 'bn' ? 'স্টাফ একাউন্ট দিয়ে কেনা যায় না' : 'Staff accounts cannot buy') : ''}</span>`}</div>
     </div>`).join('') : `<p class="muted">${LANG === 'bn' ? 'এই ধরনের কোনো অফার নেই।' : 'No offers in this category.'}</p>`;
-  document.getElementById('rulesBox').innerHTML = LANG === 'bn'
-    ? `<b>১.</b> ফোন নম্বর + ৪ সংখ্যার PIN দিয়ে রেজিস্টার করুন। একাউন্ট খুলতে <b>৳২৯৯</b> জমা দিতে হবে (bKash/Nagad + TrxID) — অ্যাডমিন দেখে একাউন্ট approve করলে তবেই লগইন করতে পারবেন।<br>
-       <b>২.</b> <b>${esc(PUB?.payment_number || '01833990497')}</b> নম্বরে bKash/Nagad-এ Send Money করে TrxID জমা দিন — অ্যাডমিন অনুমোদন দিলে ব্যালেন্সে যোগ হবে, সাথে সাথে <b>১% বোনাস</b> পাবেন।<br>
-       <b>৩.</b> ওয়ালেট ব্যালেন্সের উপর <b>প্রতিদিন ১% কমিশন</b> — ৳১০০০ থাকলে দিনে ৳১০, মাসে ৳৩০০। রেফারেল বোনাসের টাকায় দৈনিক কমিশন হয় না।<br>
-       <b>৪.</b> আপনার রেফারেল লিংক দিয়ে কেউ একাউন্ট খুলে approve হলে <b>আপনি ৳২০ কমিশন</b> পাবেন।<br>
-       <b>৫.</b> অফার কিনলে ওয়ালেট থেকে টাকা কাটবে, অ্যাডমিন নিজে হাতে রিচার্জ/অফার দেবেন। অ্যাডমিন বাতিল করলে টাকা ফেরত পাবেন।<br>
-       <b>৬.</b> টাকা তুলতে হলে <b>কমপক্ষে ৳৫০০</b> হতে হবে, <b>৫% চার্জ</b> কাটবে (৳১০০০ তুললে ৳৯৫০ পাবেন)।`
-    : `<b>1.</b> Register with phone + 4-digit PIN. Opening an account costs <b>Tk299</b> (bKash/Nagad + TrxID) — the admin approves your account after verifying the payment, then you can log in.<br>
-       <b>2.</b> Send money via bKash/Nagad to <b>${esc(PUB?.payment_number || '01833990497')}</b> and submit the TrxID — the admin approves it and your balance is credited, plus an <b>instant 1% bonus</b>.<br>
-       <b>3.</b> <b>Daily commission 1%</b> on wallet balance — Tk1000 earns Tk10/day, Tk300/month. Referral bonus money earns no daily commission.<br>
-       <b>4.</b> If someone registers via your referral link and gets approved, <b>you get a Tk20 commission</b>.<br>
-       <b>5.</b> Buying an offer deducts from your wallet; the admin fulfils the recharge/offer manually. If the admin rejects it, you are refunded.<br>
-       <b>6.</b> Minimum withdrawal <b>Tk500</b>, <b>5% charge</b> (withdraw Tk1000, receive Tk950).`;
+  // v1.2: "How it works" notice comes from the server (admin-editable).
+  const notice = PUB?.notice ? (LANG === 'bn' ? PUB.notice.bn : PUB.notice.en) : '';
+  document.getElementById('rulesBox').innerHTML = notice
+    ? esc(notice).replace(/\n/g, '<br>')
+    : (LANG === 'bn' ? 'নোটিশ এখনো দেওয়া হয়নি।' : 'No notice yet.');
 }
 function setFilter(v) { OFFER_FILTER = v; renderOperators(); }
 function renderAll() { renderOperators(); if (ME) loadWallet(); }
+
+// ---------- v1.2: service detail views ----------
+function serviceOffers(key) {
+  const types = SERVICE_TYPES[key];
+  if (!types) return OFFERS; // admin-added service: show all offers
+  return OFFERS.filter((o) => types.includes(o.type));
+}
+function offerCard(o) {
+  const canBuy = ME && ME.role === 'customer';
+  return `<div class="card"><span class="badge">${esc(o.operator)} · ${esc(o.type)}</span>
+    <h3 style="margin-top:8px">${esc(LANG === 'bn' && o.title_bn ? o.title_bn : o.title)}</h3>
+    <p>${esc(o.description)}${o.details ? ' — ' + esc(o.details) : ''}</p>
+    <p class="muted">${o.validity_days ? 'Validity: ' + o.validity_days + ' days' : 'No expiry'}</p>
+    <div class="row" style="justify-content:space-between"><span class="price">${tk(o.price)}</span>
+    ${canBuy ? `<button onclick="buyOffer(${o.id})">${LANG === 'bn' ? 'কিনুন' : 'Buy Now'}</button>` : `<span class="muted">${ME ? (LANG === 'bn' ? 'স্টাফ একাউন্ট দিয়ে কেনা যায় না' : 'Staff accounts cannot buy') : ''}</span>`}</div></div>`;
+}
+function openService(key) {
+  const s = SERVICES().find((x) => x.key === key) || SERVICES_FALLBACK.find((x) => x.key === key);
+  if (!s) return;
+  const title = esc(LANG === 'bn' ? (s.title_bn || s.title) : s.title);
+  if (key === 'recharge') {
+    showModal(`<h3>${title}</h3><p class="muted">${esc(s.description)}</p>
+      <form onsubmit="doCustomRecharge(event)">
+        <label>Operator</label><select name="operator">${(PUB?.operators || []).map((x) => `<option>${esc(x)}</option>`).join('')}</select>
+        <label>${LANG === 'bn' ? 'যে নম্বরে রিচার্জ যাবে' : 'Number to recharge'}</label>
+        <input name="target_number" required placeholder="01XXXXXXXXX" pattern="01[3-9][0-9]{8}">
+        <label>${LANG === 'bn' ? 'এমাউন্ট (৳) — যেকোনো টাকা' : 'Amount (Tk) — any amount'}</label>
+        <input name="amount" type="number" min="10" max="1000000" required placeholder="e.g. 100">
+        <p class="muted">${LANG === 'bn' ? 'ওয়ালেট থেকে টাকা কাটবে। অ্যাডমিন নিজে হাতে রিচার্জ দেবেন।' : 'Wallet balance will be deducted. The admin fulfils the recharge manually.'}</p>
+        <div class="row"><button type="submit">${LANG === 'bn' ? 'রিকোয়েস্ট পাঠান' : 'Send Request'}</button><button type="button" class="ghost" onclick="closeModal()">Cancel</button></div>
+        <p class="muted" id="svcErr"></p></form>
+      <h3 style="margin-top:16px">${LANG === 'bn' ? 'রিচার্জ প্যাক' : 'Recharge packs'}</h3>
+      <div class="grid">${serviceOffers('recharge').map(offerCard).join('') || '<p class="muted">—</p>'}</div>`);
+    return;
+  }
+  if (key === 'bill') {
+    showModal(`<h3>${title}</h3><p class="muted">${esc(s.description)}</p>
+      <form onsubmit="doBill(event)">
+        <label>Palli Bidyut</label><select name="bill_type"><option value="prepaid">Prepaid</option><option value="postpaid">Postpaid</option></select>
+        <label>${LANG === 'bn' ? 'বিলের মাস' : 'Bill month'}</label><input name="bill_month" type="month" required>
+        <label>${LANG === 'bn' ? 'একাউন্ট নাম্বার' : 'Account number'}</label><input name="account_number" required maxlength="40" placeholder="e.g. 1234567890">
+        <label>${LANG === 'bn' ? 'বিলের টাকা (৳)' : 'Bill amount (Tk)'}</label><input name="amount" type="number" min="1" max="1000000" required>
+        <label>${LANG === 'bn' ? 'বিলের কাগজের ছবি (ঐচ্ছিক, ৬০০ KB এর কম)' : 'Bill paper photo (optional, under 600 KB)'}</label><input name="bill_photo" type="file" accept="image/jpeg,image/png,image/webp">
+        <p class="muted">${LANG === 'bn' ? 'ওয়ালেট থেকে টাকা কাটবে। অ্যাডমিন বিলের ছবি দেখে পেমেন্ট করবেন।' : 'Wallet balance will be deducted. The admin checks the bill photo and pays the bill.'}</p>
+        <div class="row"><button type="submit">${LANG === 'bn' ? 'বিল পেমেন্ট রিকোয়েস্ট' : 'Request Bill Payment'}</button><button type="button" class="ghost" onclick="closeModal()">Cancel</button></div>
+        <p class="muted" id="svcErr"></p></form>`);
+    return;
+  }
+  if (key === 'banking' || key === 'addmoney') {
+    showModal(`<h3>${title}</h3><p class="muted">${esc(s.description)}</p><p class="muted">${esc(s.details || '')}</p>
+      <div class="row"><button onclick="closeModal();openDeposit()">${t('addMoney')}</button><button class="ghost" onclick="closeModal();openWithdraw()">${t('withdraw')}</button></div>
+      <p class="muted" style="margin-top:10px">${LANG === 'bn' ? 'bKash, Nagad, Rocket, Upay, Sure Cash' : 'bKash, Nagad, Rocket, Upay, Sure Cash'}</p>`);
+    return;
+  }
+  const list = serviceOffers(key);
+  showModal(`<h3>${title}</h3><p class="muted">${esc(s.description)}</p>
+    <div class="grid">${list.map(offerCard).join('') || `<p class="muted">${LANG === 'bn' ? 'এই সার্ভিসে এখনো কোনো অফার নেই।' : 'No offers in this service yet.'}</p>`}</div>
+    <button class="ghost" onclick="closeModal()">Close</button>`);
+}
+function readPhotoFile(input) {
+  return new Promise((resolve, reject) => {
+    const f = input && input.files && input.files[0];
+    if (!f) return resolve('');
+    if (f.size > 600 * 1024) return reject(new Error(LANG === 'bn' ? 'ছবি ৬০০ KB এর কম হতে হবে।' : 'Photo must be under 600 KB.'));
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error('Could not read the photo.'));
+    r.readAsDataURL(f);
+  });
+}
+async function doCustomRecharge(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    await api('/api/orders/custom', { method: 'POST', body: JSON.stringify({ operator: f.get('operator'), target_number: f.get('target_number'), amount: Number(f.get('amount')) }) });
+    closeModal(); alert(LANG === 'bn' ? 'রিচার্জ রিকোয়েস্ট পাঠানো হয়েছে! অ্যাডমিন যাচাই করে দেবেন।' : 'Recharge request sent! The admin will fulfil it.'); loadWallet();
+  } catch (err) { document.getElementById('svcErr').textContent = err.message; }
+}
+async function doBill(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    const photo = await readPhotoFile(e.target.bill_photo);
+    await api('/api/orders/bill', { method: 'POST', body: JSON.stringify({ bill_type: f.get('bill_type'), bill_month: f.get('bill_month'), account_number: f.get('account_number'), amount: Number(f.get('amount')), bill_photo: photo }) });
+    closeModal(); alert(LANG === 'bn' ? 'বিল পেমেন্ট রিকোয়েস্ট পাঠানো হয়েছে! অ্যাডমিন ছবি দেখে পেমেন্ট করবেন।' : 'Bill payment request sent! The admin checks the bill photo and pays it.'); loadWallet();
+  } catch (err) { document.getElementById('svcErr').textContent = err.message; }
+}
 
 // ---------- Auth ----------
 function openAuth(mode) {
@@ -161,7 +243,7 @@ async function loadWallet() {
     const row = (o, extra) => `<tr><td>${esc(o.offer_title || o.method || o.type || '')}</td><td>${tk(o.price ?? o.amount ?? 0)}</td><td>${esc(o.status || '')}</td><td>${dt(o.created_at)}</td><td>${extra || ''}</td></tr>`;
     document.getElementById('myOrders').innerHTML = w && await api('/api/orders').then((os) =>
       os.length ? `<table><tr><th>Offer</th><th>Price</th><th>Status</th><th>Date</th><th></th></tr>${os.map((o) =>
-        `<tr><td>${esc(o.offer_title)}<br><span class="muted">${esc(o.operator)} → ${esc(o.target_number)}</span></td><td>${tk(o.price)}</td><td>${esc(o.status)}</td><td>${dt(o.created_at)}</td><td>${o.status === 'pending' ? `<button class="small danger" onclick="cancelOrder(${o.id})">Cancel</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>').catch(() => '');
+        `<tr><td>${esc(o.offer_title)}<br><span class="muted">${esc(o.operator)} → ${esc(o.target_number)}${o.order_kind && o.order_kind !== 'offer' ? ' · ' + esc(o.order_kind) : ''}${o.bill_month ? ' · ' + esc(o.bill_month) : ''}</span></td><td>${tk(o.price)}</td><td>${esc(o.status)}</td><td>${dt(o.created_at)}</td><td>${o.status === 'pending' ? `<button class="small danger" onclick="cancelOrder(${o.id})">Cancel</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>').catch(() => '');
     document.getElementById('myDeposits').innerHTML = w.deposits.length ? `<table><tr><th>Method</th><th>Amount</th><th>Status</th><th>TrxID</th></tr>${w.deposits.map((d) => `<tr><td>${esc(d.method)}</td><td>${tk(d.amount)}</td><td>${esc(d.status)}</td><td>${esc(d.trxid)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>';
     document.getElementById('myWithdrawals').innerHTML = w.withdrawals.length ? `<table><tr><th>Amount</th><th>Charge</th><th>You get</th><th>Status</th></tr>${w.withdrawals.map((x) => `<tr><td>${tk(x.amount)}</td><td>${tk(x.charge)}</td><td>${tk(x.net)}</td><td>${esc(x.status)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>';
     document.getElementById('myTx').innerHTML = w.transactions.length ? `<table>${w.transactions.slice(0, 15).map((x) => `<tr><td>${esc(x.description)}</td><td>${x.amount >= 0 ? '+' : ''}${tk(x.amount)}</td><td>${dt(x.created_at)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>';
@@ -170,6 +252,7 @@ async function loadWallet() {
 async function cancelOrder(id) { if (!confirm('Cancel this order? Refund will be given.')) return; await api('/api/orders/' + id + '/cancel', { method: 'POST' }); loadWallet(); }
 function buyOffer(offerId) {
   if (!ME) { openAuth('register'); return; }
+  if (ME.role !== 'customer') { alert(LANG === 'bn' ? 'স্টাফ একাউন্ট দিয়ে অফার কেনা যায় না।' : 'Staff accounts cannot buy offers.'); return; }
   const o = OFFERS.find((x) => x.id === offerId);
   showModal(`<h3>${esc(o.title)} — ${tk(o.price)}</h3>
     <form onsubmit="doBuy(event,${offerId})">
@@ -246,17 +329,21 @@ let ADMIN_TAB = 'pending';
 async function loadAdmin() {
   try {
     const ov = await api('/api/admin/overview');
+    OV = ov;
     document.getElementById('ovUsers').textContent = 'Users: ' + ov.users + ' · Total balance: ' + tk(ov.total_balance);
     document.getElementById('ovDep').textContent = 'Pending deposits: ' + ov.pending_deposits;
     document.getElementById('ovOrd').textContent = 'Pending orders: ' + ov.pending_orders;
     document.getElementById('ovWd').textContent = 'Pending withdrawals: ' + ov.pending_withdrawals;
-    document.getElementById('ovFund').textContent = 'Separate fund: ' + tk(ov.fund_total || 0);
+    document.getElementById('ovFund').textContent = 'Fund IN (offer sales): ' + tk(ov.fund_in_total ?? ov.fund_total ?? 0);
+    document.getElementById('ovFundOut').textContent = 'Fund OUT (payouts): ' + tk(ov.fund_out_total || 0);
+    document.getElementById('ovAdminBal').textContent = 'Admin wallet: ' + tk(ov.admin_balance || 0);
     document.getElementById('ovAcc').textContent = 'Pending accounts: ' + (ov.pending_accounts || 0);
     document.getElementById('adminRoleNote').textContent = ME.role === 'moderator'
       ? (LANG === 'bn' ? 'মডারেটর: জমা/অর্ডার/তোলা অনুমোদন ও অফার পরিচালনা করতে পারবেন। পেমেন্ট নম্বর, সেটিংস, ইউজার ও ব্যালেন্স বদলাতে পারবেন না।' : 'Moderator: you can approve deposits/orders/withdrawals and manage offers. You cannot change the payment number, settings, users or balances.')
       : '';
     document.getElementById('usersTabBtn').style.display = ME.role === 'admin' ? '' : 'none';
     document.getElementById('settingsTabBtn').style.display = ME.role === 'admin' ? '' : 'none';
+    document.getElementById('servicesTabBtn').style.display = ME.role === 'admin' ? '' : 'none';
     renderAdminTab();
   } catch (err) { console.error(err); }
 }
@@ -275,23 +362,35 @@ async function renderAdminTab() {
       body.innerHTML = `<h3>Pending accounts (${accs.length}) — Tk299 opening fee</h3>` + (accs.length ? `<table><tr><th>User</th><th>Fee</th><th>TrxID</th><th>Referred by</th><th></th></tr>${accs.map((a) => `<tr><td>${esc(a.name)}<br><span class="muted">${esc(a.phone || a.email || '')}</span></td><td>${esc(a.signup_method || '')} — ${tk(a.fee_amount || 299)}</td><td>${esc(a.signup_trxid || '')}</td><td>${esc(a.referrer_name || '—')}</td><td>${ME.role === 'admin' ? `<button class="small" onclick="decideAccount(${a.id},'approve')">Approve</button> <button class="small danger" onclick="decideAccount(${a.id},'reject')">Reject</button>` : '<span class="muted">Admin only</span>'}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
     } else if (ADMIN_TAB === 'fund') {
       const f = await api('/api/admin/fund');
-      body.innerHTML = `<h3>Separate fund — total ${tk(f.total)}</h3><p class="muted">${LANG === 'bn' ? 'অফার বিক্রির টাকা এখানে জমা হয়; বাতিল/ফেরত হলে এখান থেকে কমে।' : 'Offer-sale money is collected here; rejected/refunded orders remove it again.'}</p>`
-        + (f.entries.length ? `<table><tr><th>Date</th><th>User</th><th>Description</th><th>Amount</th></tr>${f.entries.map((e) => `<tr><td>${dt(e.created_at)}</td><td>${esc(e.name)}</td><td>${esc(e.description)}</td><td>${e.amount >= 0 ? '+' : ''}${tk(e.amount)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
+      body.innerHTML = `<h3>Fund IN (আসবে) — total ${tk(f.fund_in_total ?? f.total)}</h3><p class="muted">${LANG === 'bn' ? 'অফার বিক্রির টাকা এখানে জমা হয়; বাতিল/ফেরত হলে এখান থেকে কমে।' : 'Offer-sale money is collected here; rejected/refunded orders remove it again.'}</p>`
+        + (f.entries.length ? `<table><tr><th>Date</th><th>User</th><th>Description</th><th>Amount</th></tr>${f.entries.map((e) => `<tr><td>${dt(e.created_at)}</td><td>${esc(e.name)}</td><td>${esc(e.description)}</td><td>${e.amount >= 0 ? '+' : ''}${tk(e.amount)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>')
+        + `<h3 style="margin-top:16px">Fund OUT (যাবে) — total ${tk(f.fund_out_total || 0)}</h3><p class="muted">${LANG === 'bn' ? 'অ্যাডমিন অর্ডার পূরণ করলে বা তোলা অনুমোদন করলে এই টাকা বাইরে যায়।' : 'Money paid out when the admin fulfils an order or approves a withdrawal.'}</p>`
+        + (f.payouts && f.payouts.length ? `<table><tr><th>Date</th><th>User</th><th>Description</th><th>Amount</th></tr>${f.payouts.map((e) => `<tr><td>${dt(e.created_at)}</td><td>${esc(e.name)}</td><td>${esc(e.description)}</td><td>${tk(e.amount)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>')
+        + `<p class="muted" style="margin-top:10px">${LANG === 'bn' ? 'অ্যাডমিনের ওয়ালেট (একটাই): ' : 'Admin wallet (single): '}${tk(OV?.admin_balance || 0)}</p>`;
     } else if (ADMIN_TAB === 'reports') {
       body.innerHTML = `<h3>Download PDF reports</h3>
-        <p class="muted">${LANG === 'bn' ? 'যেকোনো দিন বা মাসের বিক্রি ও জমার রিপোর্ট PDF ডাউনলোড করুন।' : 'Download sales and deposits reports for any day or month as PDF.'}</p>
+        <p class="muted">${LANG === 'bn' ? 'যেকোনো দিন বা মাসের বিক্রি ও জমার রিপোর্ট PDF ডাউনলোড করুন। ক্যালেন্ডার থেকে তারিখ বা মাস বাছুন — হাতে লিখতে হবে না।' : 'Download sales and deposits reports for any day or month as PDF. Pick a date or month from the calendar — no typing needed.'}</p>
         <form onsubmit="downloadReport(event)">
-          <label>${LANG === 'bn' ? 'দিন (YYYY-MM-DD) বা মাস (YYYY-MM)' : 'Day (YYYY-MM-DD) or month (YYYY-MM)'}</label>
-          <input name="period" required placeholder="2026-12-07 or 2026-12" pattern="\\d{4}-\\d{2}(-\\d{2})?">
+          <label>${LANG === 'bn' ? 'দিন' : 'Day'}</label>
+          <input name="date" type="date">
+          <label>${LANG === 'bn' ? 'অথবা মাস' : 'Or month'}</label>
+          <input name="month" type="month">
           <div class="row" style="margin-top:12px">
             <button type="submit" name="kind" value="sales">Sales PDF</button>
             <button type="submit" name="kind" value="deposits" class="ghost">Deposits PDF</button>
           </div>
           <p class="muted" id="repErr"></p></form>`;
+    } else if (ADMIN_TAB === 'services') {
+      if (ME.role !== 'admin') { body.innerHTML = '<p>Admin only</p>'; return; }
+      const svcs = await api('/api/admin/services');
+      body.innerHTML = `<button onclick="serviceForm()">+ Add Service</button>
+        <p class="muted" style="margin-top:8px">${LANG === 'bn' ? 'অ্যাডমিন চাইলে নতুন সার্ভিস যোগ করতে পারবেন, যেকোনো সার্ভিস বদলাতে বা কাটতে পারবেন। অফার যোগ করতে Offers ট্যাব ব্যবহার করুন।' : 'Add a new service, or edit / delete any service. Use the Offers tab to add offers inside a service.'}</p>
+        <table style="margin-top:10px"><tr><th>Key</th><th>Title</th><th>Description</th><th></th></tr>
+        ${svcs.map((s) => `<tr><td>${esc(s.service_key)}</td><td>${esc(s.title)}<br><span class="muted">${esc(s.title_bn || '')}</span></td><td>${esc(s.description)}</td><td><button class="small" onclick="serviceForm(${s.id})">Edit</button> <button class="small danger" onclick="deleteService(${s.id})">Delete</button></td></tr>`).join('')}</table>`;
     } else if (ADMIN_TAB === 'pending') {
       const [deps, ords, wds] = await Promise.all([api('/api/admin/deposits?status=pending'), api('/api/admin/orders?status=pending'), api('/api/admin/withdrawals?status=pending')]);
       body.innerHTML = `<h3>Deposits (${deps.length})</h3>` + (deps.length ? `<table><tr><th>User</th><th>Method</th><th>Amount</th><th>TrxID</th><th></th></tr>${deps.map((d) => `<tr><td>${esc(d.name)}<br><span class="muted">${esc(d.phone || d.email || '')}</span></td><td>${esc(d.method)}</td><td>${tk(d.amount)}</td><td>${esc(d.trxid)}</td><td><button class="small" onclick="decide('deposits',${d.id},'approve')">Approve</button> <button class="small danger" onclick="decide('deposits',${d.id},'reject')">Reject</button></td></tr>`).join('')}</table>` : '<p class="muted">—</p>')
-        + `<h3>Orders (${ords.length})</h3>` + (ords.length ? `<table><tr><th>User</th><th>Offer</th><th>Number</th><th>Price</th><th></th></tr>${ords.map((o) => `<tr><td>${esc(o.name)}</td><td>${esc(o.offer_title)} (${esc(o.operator)})</td><td>${esc(o.target_number)}</td><td>${tk(o.price)}</td><td><button class="small" onclick="decide('orders',${o.id},'complete')">Complete</button> <button class="small danger" onclick="decide('orders',${o.id},'reject')">Reject &amp; refund</button></td></tr>`).join('')}</table>` : '<p class="muted">—</p>')
+        + `<h3>Orders (${ords.length})</h3>` + (ords.length ? `<table><tr><th>User</th><th>Offer</th><th>Number</th><th>Price</th><th></th></tr>${ords.map((o) => `<tr><td>${esc(o.name)}</td><td>${esc(o.offer_title)} (${esc(o.operator)})${o.order_kind && o.order_kind !== 'offer' ? `<br><span class="muted">${esc(o.order_kind)}${o.bill_type ? ' · ' + esc(o.bill_type) : ''}${o.bill_month ? ' · ' + esc(o.bill_month) : ''}${o.account_number ? ' · Ac: ' + esc(o.account_number) : ''}</span>` : ''}</td><td>${esc(o.target_number)}</td><td>${tk(o.price)}</td><td>${o.order_kind === 'bill' ? `<button class="small" onclick="viewBill(${o.id})">Bill photo</button> ` : ''}<button class="small" onclick="decide('orders',${o.id},'complete')">Complete</button> <button class="small danger" onclick="decide('orders',${o.id},'reject')">Reject &amp; refund</button></td></tr>`).join('')}</table>` : '<p class="muted">—</p>')
         + `<h3>Withdrawals (${wds.length})</h3>` + (wds.length ? `<table><tr><th>User</th><th>Method</th><th>Amount</th><th>Charge</th><th>Gets</th><th></th></tr>${wds.map((w) => `<tr><td>${esc(w.name)}</td><td>${esc(w.method)} → ${esc(w.number)}</td><td>${tk(w.amount)}</td><td>${tk(w.charge)}</td><td>${tk(w.net)}</td><td><button class="small" onclick="decide('withdrawals',${w.id},'approve')">Approve</button> <button class="small danger" onclick="decide('withdrawals',${w.id},'reject')">Reject &amp; refund</button></td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
     } else if (ADMIN_TAB === 'offers') {
       const offers = await api('/api/admin/offers');
@@ -312,6 +411,10 @@ async function renderAdminTab() {
         <input name="payment_number" value="${esc(s.payment_number)}" required pattern="01[3-9][0-9]{8}">
         <label>Payment methods (comma separated)</label>
         <input name="payment_methods" value="${esc(s.payment_methods)}">
+        <label>Front-page notice — English ("How it works")</label>
+        <textarea name="notice_en" rows="6">${esc(s.notice_en || '')}</textarea>
+        <label>Front-page notice — Bangla ("কীভাবে কাজ করে")</label>
+        <textarea name="notice_bn" rows="6">${esc(s.notice_bn || '')}</textarea>
         <div class="row" style="margin-top:12px"><button type="submit">Save settings</button></div></form>
         <hr><h3>Change admin PIN</h3>
         <form onsubmit="changePin(event)">
@@ -338,8 +441,12 @@ async function deleteUser(id, name) {
 async function downloadReport(e) {
   e.preventDefault();
   const f = new FormData(e.target);
-  const period = (f.get('period') || '').trim();
+  const date = (f.get('date') || '').trim();
+  const month = (f.get('month') || '').trim();
   const kind = e.submitter ? e.submitter.value : 'sales';
+  // v1.2: calendar pickers — date first, else month. No manual typing.
+  const period = date || month;
+  if (!period) { document.getElementById('repErr').textContent = LANG === 'bn' ? 'একটা দিন বা মাস বাছুন।' : 'Pick a date or a month.'; return; }
   const q = period.length === 7 ? 'month=' + period : 'date=' + period;
   try {
     const r = await fetch('/api/admin/reports/' + kind + '.pdf?' + q);
@@ -352,6 +459,47 @@ async function downloadReport(e) {
     URL.revokeObjectURL(a.href);
   } catch (err) { document.getElementById('repErr').textContent = err.message; }
 }
+async function viewBill(id) {
+  const o = await api('/api/admin/orders/' + id);
+  showModal(`<h3>Bill order #${o.id} — ${esc(o.offer_title)}</h3>
+    <p>${esc(o.bill_type || '')} · ${esc(o.bill_month || '')} · ${LANG === 'bn' ? 'একাউন্ট' : 'Account'}: <b>${esc(o.account_number || '')}</b> · ${tk(o.price)}</p>
+    <p class="muted">${esc(o.name)} — ${esc(o.target_number)}</p>
+    ${o.bill_photo ? `<img src="${o.bill_photo}" style="max-width:100%;border:1px solid #ddd;border-radius:8px" alt="Bill paper photo">` : '<p class="muted">No bill photo uploaded.</p>'}
+    <div class="row" style="margin-top:12px"><button class="ghost" onclick="closeModal()">Close</button></div>`);
+}
+function serviceForm(id) {
+  showModal(`<h3>${id ? 'Edit service' : 'Add service'}</h3>
+    <form onsubmit="saveService(event,${id || 'null'})">
+      <label>Key (letters/digits/_, e.g. newservice)</label><input name="service_key" required maxlength="30" ${id ? 'disabled' : ''}>
+      <label>Title (English)</label><input name="title" required maxlength="80">
+      <label>Title (Bangla)</label><input name="title_bn">
+      <label>Description</label><input name="description">
+      <label>Details line</label><input name="details" placeholder="e.g. GP, Robi, Airtel">
+      <label>Order (sort)</label><input name="sort_order" type="number" value="0">
+      <div class="row" style="margin-top:12px"><button type="submit">Save</button><button type="button" class="ghost" onclick="closeModal()">Cancel</button></div>
+      <p class="muted" id="svcFormErr"></p></form>`);
+  if (id) {
+    api('/api/admin/services').then((list) => {
+      const x = list.find((y) => y.id === id);
+      if (!x) return;
+      const f = document.querySelector('#modalBox form');
+      f.service_key.value = x.service_key; f.title.value = x.title;
+      f.title_bn.value = x.title_bn || ''; f.description.value = x.description || '';
+      f.details.value = x.details || ''; f.sort_order.value = x.sort_order || 0;
+    });
+  }
+}
+async function saveService(e, id) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const body = { title: f.get('title'), title_bn: f.get('title_bn'), description: f.get('description'), details: f.get('details'), sort_order: Number(f.get('sort_order')) };
+  if (!id) body.service_key = f.get('service_key');
+  try {
+    await api(id ? '/api/admin/services/' + id : '/api/admin/services', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) });
+    closeModal(); loadAdmin(); await loadPublic();
+  } catch (err) { document.getElementById('svcFormErr').textContent = err.message; }
+}
+async function deleteService(id) { if (!confirm('Delete this service? Its offers stay, but the card will be gone.')) return; await api('/api/admin/services/' + id, { method: 'DELETE' }); loadAdmin(); await loadPublic(); }
 async function runCommission() {
   const j = await api('/api/admin/commission/run', { method: 'POST' });
   alert('Credited ' + j.users_credited + ' users, total Tk' + j.total);
@@ -411,8 +559,8 @@ async function doAdjust(e, id) {
 async function saveSettings(e) {
   e.preventDefault();
   const f = new FormData(e.target);
-  await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ payment_number: f.get('payment_number'), payment_methods: f.get('payment_methods') }) });
-  alert('Settings saved.'); loadAdmin();
+  await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ payment_number: f.get('payment_number'), payment_methods: f.get('payment_methods'), notice_en: f.get('notice_en'), notice_bn: f.get('notice_bn') }) });
+  alert('Settings saved.'); loadAdmin(); await loadPublic();
 }
 async function changePin(e) {
   e.preventDefault();

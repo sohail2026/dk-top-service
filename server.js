@@ -7,7 +7,7 @@
 // money via bKash/Nagad + TrxID (admin approves), order recharge /
 // internet / minute / SMS offers, pay from wallet. Admin fulfils
 // orders MANUALLY — there is no real telecom recharge API.
-// Money rules (owner-confirmed, v1.1, 2026-12-07):
+// Money rules (owner-confirmed, v1.2, 2026-12-07):
 //   - Account opening fee Tk299, paid at registration via
 //     bKash/Nagad + TrxID; admin approves the account before
 //     the user can log in. The fee is NOT wallet credit.
@@ -17,8 +17,12 @@
 //   - Referral: the REFERRER gets Tk20 when a new account they
 //     referred is approved; the new user gets nothing. The Tk20
 //     referral bonus earns NO daily commission.
-//   - Offer-sale amounts go into a SEPARATE FUND, visible in the
-//     admin panel. Minimum withdrawal Tk500, 5% charge.
+//   - TWO FUNDS (v1.2): Fund IN — offer-sale amounts are added when
+//     a customer buys an offer. Fund OUT — amounts the admin pays
+//     out when fulfilling/completing an order or approving a
+//     withdrawal. The admin wallet is a SINGLE wallet (the admin
+//     user's own balance); staff (admin/moderator) cannot buy offers.
+//   - Minimum withdrawal Tk500, 5% charge.
 // Admin account is seeded from ADMIN_EMAIL + ADMIN_PIN (env vars).
 // The PIN value is NEVER written in this repo — it is hashed with
 // bcrypt at startup from the environment only.
@@ -48,6 +52,21 @@ const WITHDRAW_CHARGE_RATE = 0.05;  // 5%
 
 const OPERATORS = ['Grameenphone', 'Banglalink', 'Robi', 'Airtel', 'Teletalk', 'Skitto', 'Ryze', 'Cirkle', 'Brilliant'];
 const OFFER_TYPES = ['recharge', 'internet', 'sms', 'minute', 'drive', 'combo'];
+// v1.2: services are manageable records (admin only). Each service has a
+// key used by the frontend detail view; offer types are grouped per key.
+const SERVICE_TYPES = { recharge: ['recharge'], internet: ['internet'], drive: ['drive', 'combo'], bill: [], banking: [], addmoney: [] };
+const SEED_SERVICES = [
+  { key: 'recharge', title: 'Mobile Recharge', title_bn: 'মোবাইল রিচার্জ', description: 'Instant FlexiLoad recharge for all operators with a secure wallet.', details: 'GP, Robi, Airtel, Banglalink, Teletalk, Skitto, Brilliant, Ryze' },
+  { key: 'internet', title: 'Internet Packages', title_bn: 'ইন্টারনেট প্যাকেজ', description: 'Data packs for every need, from daily to monthly validity.', details: 'Daily, weekly and monthly packs — all operators' },
+  { key: 'drive', title: 'Drive & Special Offers', title_bn: 'ড্রাইভ ও স্পেশাল অফার', description: 'Drive packs, minute offers and combo deals at the lowest prices.', details: 'Promotional drive packs, minute & combo offers' },
+  { key: 'bill', title: 'Bill Payment', title_bn: 'বিল পেমেন্ট', description: 'Pay electricity bills online without visiting the office.', details: 'Palli Bidyut, DPDC & DESCO postpaid bills' },
+  { key: 'banking', title: 'Mobile Banking', title_bn: 'মোবাইল ব্যাংকিং', description: 'Send money to any mobile banking account in seconds.', details: 'bKash, Nagad, Rocket, Upay, Sure Cash' },
+  { key: 'addmoney', title: 'Add Money & Cash Out', title_bn: 'টাকা যোগ ও ক্যাশ আউট', description: 'Top up your wallet and withdraw anytime.', details: 'Add money via mobile banking, 24/7 withdrawal request' },
+];
+// Default "How it works" notice (admin-editable in Settings, v1.2).
+const DEFAULT_NOTICE_EN = '1. Register with phone + 4-digit PIN. Opening an account costs Tk299 (bKash/Nagad + TrxID) — the admin approves your account after verifying the payment, then you can log in.\n2. Send money via bKash/Nagad to the payment number and submit the TrxID — the admin approves it and your balance is credited, plus an instant 1% bonus.\n3. Daily commission 1% on wallet balance — Tk1000 earns Tk10/day, Tk300/month. Referral bonus money earns no daily commission.\n4. If someone registers via your referral link and gets approved, you get a Tk20 commission.\n5. Buying an offer deducts from your wallet; the admin fulfils the recharge/offer manually. If the admin rejects it, you are refunded.\n6. Minimum withdrawal Tk500, 5% charge (withdraw Tk1000, receive Tk950).';
+const DEFAULT_NOTICE_BN = '১. ফোন নম্বর + ৪ সংখ্যার PIN দিয়ে রেজিস্টার করুন। একাউন্ট খুলতে ৳২৯৯ জমা দিতে হবে (bKash/Nagad + TrxID) — অ্যাডমিন দেখে একাউন্ট approve করলে তবেই লগইন করতে পারবেন।\n২. পেমেন্ট নম্বরে bKash/Nagad-এ Send Money করে TrxID জমা দিন — অ্যাডমিন অনুমোদন দিলে ব্যালেন্সে যোগ হবে, সাথে সাথে ১% বোনাস পাবেন।\n৩. ওয়ালেট ব্যালেন্সের উপর প্রতিদিন ১% কমিশন — ৳১০০০ থাকলে দিনে ৳১০, মাসে ৳৩০০। রেফারেল বোনাসের টাকায় দৈনিক কমিশন হয় না।\n৪. আপনার রেফারেল লিংক দিয়ে কেউ একাউন্ট খুলে approve হলে আপনি ৳২০ কমিশন পাবেন।\n৫. অফার কিনলে ওয়ালেট থেকে টাকা কাটবে, অ্যাডমিন নিজে হাতে রিচার্জ/অফার দেবেন। অ্যাডমিন বাতিল করলে টাকা ফেরত পাবেন।\n৬. টাকা তুলতে হলে কমপক্ষে ৳৫০০ হতে হবে, ৫% চার্জ কাটবে (৳১০০০ তুললে ৳৯৫০ পাবেন)।';
+const MAX_BILL_PHOTO_BYTES = 600 * 1024; // bill-paper photo, max ~600 KB decoded
 
 // ---------------- Pure money helpers (exported for tests) ----------------
 function calcCommission(balance) {
@@ -176,6 +195,11 @@ CREATE TABLE IF NOT EXISTS orders (
   target_number TEXT NOT NULL,
   price NUMERIC(12,2) NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending',
+  order_kind TEXT NOT NULL DEFAULT 'offer',
+  bill_type TEXT,
+  bill_month TEXT,
+  account_number TEXT,
+  bill_photo TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -234,6 +258,33 @@ CREATE TABLE IF NOT EXISTS fund_entries (
   description TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- v1.2: Fund OUT (payouts). When the admin completes an order the
+-- amount is paid out to fulfil it; approving a withdrawal also pays
+-- money out. Fund OUT total = SUM(amount). Kept separate from the
+-- Fund IN (offer sales) above.
+CREATE TABLE IF NOT EXISTS payout_entries (
+  id SERIAL PRIMARY KEY,
+  order_id INTEGER REFERENCES orders(id),
+  withdrawal_id INTEGER REFERENCES withdrawals(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  amount NUMERIC(12,2) NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+-- v1.2: manageable services ("Our Services"). Admin only can add,
+-- edit or delete these; the frontend renders its cards from them.
+CREATE TABLE IF NOT EXISTS services (
+  id SERIAL PRIMARY KEY,
+  service_key TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  title_bn TEXT,
+  description TEXT NOT NULL DEFAULT '',
+  details TEXT NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS payout_entries_idx ON payout_entries (created_at);
 CREATE INDEX IF NOT EXISTS transactions_user_idx ON transactions (user_id, created_at);
 CREATE INDEX IF NOT EXISTS orders_user_idx ON orders (user_id, created_at);
 CREATE INDEX IF NOT EXISTS fund_entries_idx ON fund_entries (created_at);
@@ -247,6 +298,13 @@ CREATE INDEX IF NOT EXISTS fund_entries_idx ON fund_entries (created_at);
   await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_method TEXT");
   await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_trxid TEXT");
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS users_signup_trxid_idx ON users (signup_trxid)");
+  // v1.2 migration: orders gain kind/bill columns; services, payout
+  // fund and the editable notice are new.
+  await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_kind TEXT NOT NULL DEFAULT 'offer'");
+  await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS bill_type TEXT");
+  await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS bill_month TEXT");
+  await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS account_number TEXT");
+  await pool.query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS bill_photo TEXT");
 
   // Seed the admin account FIRST (before any customer can register).
   // The PIN comes only from the ADMIN_PIN environment variable and is
@@ -281,6 +339,27 @@ CREATE INDEX IF NOT EXISTS fund_entries_idx ON fund_entries (created_at);
     }
     console.log('Seeded', SEED_OFFERS.length, 'offers.');
   }
+  // v1.2: seed the 6 services (manageable by admin) and the default
+  // "How it works" notice (admin-editable in Settings).
+  const svcCount = await pool.query('SELECT COUNT(*) AS c FROM services');
+  if (Number(svcCount.rows[0].c) === 0) {
+    for (let i = 0; i < SEED_SERVICES.length; i++) {
+      const s = SEED_SERVICES[i];
+      await pool.query(
+        'INSERT INTO services (service_key, title, title_bn, description, details, sort_order) VALUES ($1,$2,$3,$4,$5,$6)',
+        [s.key, s.title, s.title_bn, s.description, s.details, i]
+      );
+    }
+    console.log('Seeded', SEED_SERVICES.length, 'services.');
+  }
+  await pool.query(
+    "INSERT INTO settings (key, value) VALUES ('notice_en', $1) ON CONFLICT (key) DO NOTHING",
+    [DEFAULT_NOTICE_EN]
+  );
+  await pool.query(
+    "INSERT INTO settings (key, value) VALUES ('notice_bn', $1) ON CONFLICT (key) DO NOTHING",
+    [DEFAULT_NOTICE_BN]
+  );
   await pool.query('DELETE FROM sessions WHERE expires_at < NOW()');
 }
 
@@ -393,7 +472,7 @@ function noteFailedLogin(id) {
 // ---------------- App ----------------
 const app = express();
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '100kb' }));
+app.use(express.json({ limit: '2mb' })); // bill-photo uploads (base64, max ~600 KB decoded)
 app.use(express.static(path.join(__dirname, 'public')));
 
 async function createSession(res, userId) {
@@ -430,15 +509,24 @@ function staffOnly(req, res, next) {
   if (req.user.role !== 'admin' && req.user.role !== 'moderator') return res.status(403).json({ error: 'Admin / moderator only' });
   next();
 }
+// v1.2: only customers can place orders — staff (admin/moderator)
+// cannot buy offers.
+function customerOnly(req, res, next) {
+  if (req.user.role !== 'customer') return res.status(403).json({ error: 'Staff accounts cannot buy offers' });
+  next();
+}
 
 // ---------------- Public API ----------------
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 app.get('/api/public', ah(async (req, res) => {
   const offers = await pool.query('SELECT * FROM offers WHERE active = TRUE ORDER BY type, price');
+  const services = await pool.query("SELECT * FROM services WHERE active = TRUE ORDER BY sort_order, id");
   res.json({
     contact_phone: CONTACT_PHONE, contact_email: ADMIN_EMAIL,
     operators: OPERATORS, offer_types: OFFER_TYPES,
     offers: offers.rows,
+    services: services.rows.map((s) => ({ id: s.id, key: s.service_key, title: s.title, title_bn: s.title_bn, description: s.description, details: s.details })),
+    notice: { en: await getSetting('notice_en') || DEFAULT_NOTICE_EN, bn: await getSetting('notice_bn') || DEFAULT_NOTICE_BN },
     rules: {
       daily_commission: '1%', referral_bonus: REFERRAL_BONUS,
       referral_bonus_to: 'referrer',
@@ -447,6 +535,10 @@ app.get('/api/public', ah(async (req, res) => {
       min_withdraw: MIN_WITHDRAW, withdraw_charge: '5%',
     },
   });
+}));
+app.get('/api/services', ah(async (req, res) => {
+  const r = await pool.query("SELECT id, service_key AS key, title, title_bn, description, details FROM services WHERE active = TRUE ORDER BY sort_order, id");
+  res.json(r.rows);
 }));
 app.get('/api/offers', ah(async (req, res) => {
   const offers = await pool.query('SELECT * FROM offers WHERE active = TRUE ORDER BY type, price');
@@ -595,11 +687,42 @@ app.post('/api/deposits', auth, ah(async (req, res) => {
 }));
 
 app.get('/api/orders', auth, ah(async (req, res) => {
-  const r = await pool.query('SELECT * FROM orders WHERE user_id = $1 ORDER BY id DESC', [req.user.id]);
+  const r = await pool.query('SELECT id, user_id, offer_id, offer_title, operator, target_number, price, status, order_kind, bill_type, bill_month, account_number, created_at, updated_at FROM orders WHERE user_id = $1 ORDER BY id DESC', [req.user.id]);
   res.json(r.rows);
 }));
 
-app.post('/api/orders', auth, ah(async (req, res) => {
+// Shared wallet-deduct + order + Fund IN logic (v1.1 fund, v1.2 kinds).
+// Caller runs inside withTx and passes a locked-balance check result.
+async function placeOrderTx(client, userId, o) {
+  const u = await client.query('SELECT balance FROM users WHERE id = $1 FOR UPDATE', [userId]);
+  const balance = Number(u.rows[0].balance);
+  if (balance < o.price) return { status: 402, body: { error: 'Not enough balance — add money first', need: o.price - balance } };
+  await deductBalance(client, userId, o.price);
+  const ins = await client.query(
+    'INSERT INTO orders (user_id, offer_id, offer_title, operator, target_number, price, order_kind, bill_type, bill_month, account_number, bill_photo) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id',
+    [userId, o.offerId || null, o.title, o.operator, o.target, o.price, o.kind, o.billType || null, o.billMonth || null, o.accountNumber || null, o.billPhoto || null]
+  );
+  await client.query(
+    "INSERT INTO transactions (user_id, type, amount, description, ref_type, ref_id) VALUES ($1,'order_payment',$2,$3,'order',$4)",
+    [userId, -o.price, 'Order #' + ins.rows[0].id + ' — ' + o.title + ' (' + o.operator + ') to ' + o.target, ins.rows[0].id]
+  );
+  // Fund IN: the deducted amount is added to the offer-sale fund.
+  await client.query(
+    'INSERT INTO fund_entries (order_id, user_id, amount, description) VALUES ($1,$2,$3,$4)',
+    [ins.rows[0].id, userId, o.price, 'Offer sale — ' + o.title + ' (' + o.operator + ')']
+  );
+  return { status: 200, body: { ok: true, id: ins.rows[0].id } };
+}
+// v1.2 Fund OUT: money the admin pays out when fulfilling an order or
+// approving a withdrawal. Recorded once, when the staff action happens.
+async function recordPayout(client, { orderId, withdrawalId, userId, amount, description }) {
+  await client.query(
+    'INSERT INTO payout_entries (order_id, withdrawal_id, user_id, amount, description) VALUES ($1,$2,$3,$4,$5)',
+    [orderId || null, withdrawalId || null, userId, amount, description]
+  );
+}
+
+app.post('/api/orders', auth, customerOnly, ah(async (req, res) => {
   const offerId = Number(req.body.offer_id);
   const operator = typeof req.body.operator === 'string' ? req.body.operator.trim() : '';
   const target = typeof req.body.target_number === 'string' ? req.body.target_number.trim() : '';
@@ -609,27 +732,50 @@ app.post('/api/orders', auth, ah(async (req, res) => {
   const offer = await pool.query('SELECT * FROM offers WHERE id = $1 AND active = TRUE', [offerId]);
   if (!offer.rows.length) return res.status(400).json({ error: 'Offer not found or inactive' });
   const o = offer.rows[0];
-  const price = Number(o.price);
-  const result = await withTx(async (client) => {
-    const u = await client.query('SELECT balance FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
-    const balance = Number(u.rows[0].balance);
-    if (balance < price) return { status: 402, body: { error: 'Not enough balance — add money first', need: price - balance } };
-    await deductBalance(client, req.user.id, price);
-    const ins = await client.query(
-      'INSERT INTO orders (user_id, offer_id, offer_title, operator, target_number, price) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
-      [req.user.id, o.id, o.title, operator, target, price]
-    );
-    await client.query(
-      "INSERT INTO transactions (user_id, type, amount, description, ref_type, ref_id) VALUES ($1,'order_payment',$2,$3,'order',$4)",
-      [req.user.id, -price, 'Order #' + ins.rows[0].id + ' — ' + o.title + ' (' + operator + ') to ' + target, ins.rows[0].id]
-    );
-    // v1.1: the deducted amount goes into the SEPARATE FUND.
-    await client.query(
-      'INSERT INTO fund_entries (order_id, user_id, amount, description) VALUES ($1,$2,$3,$4)',
-      [ins.rows[0].id, req.user.id, price, 'Offer sale — ' + o.title + ' (' + operator + ')']
-    );
-    return { status: 200, body: { ok: true, id: ins.rows[0].id } };
-  });
+  const result = await withTx(async (client) => placeOrderTx(client, req.user.id, {
+    offerId: o.id, title: o.title, operator, target, price: Number(o.price), kind: 'offer',
+  }));
+  res.status(result.status).json(result.body);
+}));
+
+// v1.2: custom recharge — any number + any amount (customer only).
+app.post('/api/orders/custom', auth, customerOnly, ah(async (req, res) => {
+  const operator = typeof req.body.operator === 'string' ? req.body.operator.trim() : '';
+  const target = typeof req.body.target_number === 'string' ? req.body.target_number.trim() : '';
+  const amount = req.body.amount;
+  if (!OPERATORS.includes(operator) && operator !== 'All') return res.status(400).json({ error: 'Choose an operator' });
+  if (!validPhone(target)) return res.status(400).json({ error: 'Enter a valid mobile number to recharge (01XXXXXXXXX)' });
+  if (!validAmount(amount) || amount < 10) return res.status(400).json({ error: 'Enter an amount of at least Tk10' });
+  const result = await withTx(async (client) => placeOrderTx(client, req.user.id, {
+    title: 'Custom Recharge', operator, target, price: amount, kind: 'custom_recharge',
+  }));
+  res.status(result.status).json(result.body);
+}));
+
+// v1.2: bill payment — Palli Bidyut prepaid/postpaid, month, account
+// number and a bill-paper photo (base64 data URI, max ~600 KB decoded).
+app.post('/api/orders/bill', auth, customerOnly, ah(async (req, res) => {
+  const billType = req.body.bill_type;
+  const billMonth = typeof req.body.bill_month === 'string' ? req.body.bill_month.trim() : '';
+  const accountNumber = typeof req.body.account_number === 'string' ? req.body.account_number.trim() : '';
+  const amount = req.body.amount;
+  const billPhoto = typeof req.body.bill_photo === 'string' ? req.body.bill_photo : '';
+  if (!['prepaid', 'postpaid'].includes(billType)) return res.status(400).json({ error: 'Choose Prepaid or Postpaid' });
+  if (!/^\d{4}-\d{2}$/.test(billMonth)) return res.status(400).json({ error: 'Choose the bill month' });
+  if (!/^[A-Za-z0-9\-]{4,40}$/.test(accountNumber)) return res.status(400).json({ error: 'Enter a valid account number' });
+  if (!validAmount(amount)) return res.status(400).json({ error: 'Enter a valid bill amount' });
+  let photo = null;
+  if (billPhoto) {
+    const m = billPhoto.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+    if (!m) return res.status(400).json({ error: 'Upload a JPG or PNG photo of the bill paper' });
+    if (Buffer.from(m[2], 'base64').length > MAX_BILL_PHOTO_BYTES) return res.status(400).json({ error: 'Bill photo must be under 600 KB' });
+    photo = billPhoto;
+  }
+  const result = await withTx(async (client) => placeOrderTx(client, req.user.id, {
+    title: 'Bill Payment — Palli Bidyut (' + billType + ')', operator: 'All',
+    target: accountNumber, price: amount, kind: 'bill',
+    billType, billMonth, accountNumber, billPhoto: photo,
+  }));
   res.status(result.status).json(result.body);
 }));
 
@@ -697,14 +843,19 @@ app.get('/api/admin/overview', auth, staffOnly, ah(async (req, res) => {
   const wd = await pool.query("SELECT COUNT(*) AS c FROM withdrawals WHERE status='pending'");
   const depSum = await pool.query("SELECT COALESCE(SUM(amount),0) AS s FROM deposits WHERE status='approved'");
   const fund = await pool.query('SELECT COALESCE(SUM(amount),0) AS s FROM fund_entries');
+  const fundOut = await pool.query('SELECT COALESCE(SUM(amount),0) AS s FROM payout_entries');
   const pendAcc = await pool.query("SELECT COUNT(*) AS c FROM users WHERE status='pending'");
   const feeSum = await pool.query("SELECT COALESCE(SUM(amount),0) AS s FROM signup_payments WHERE status='approved'");
+  const adminBal = await pool.query("SELECT COALESCE(balance,0) AS b FROM users WHERE role='admin' ORDER BY id LIMIT 1");
   res.json({
     users: Number(users.rows[0].c), total_balance: Number(users.rows[0].total),
     pending_deposits: Number(dep.rows[0].c), pending_orders: Number(ord.rows[0].c),
     pending_withdrawals: Number(wd.rows[0].c), approved_deposits_total: Number(depSum.rows[0].s),
     payment_number: await getSetting('payment_number'),
     fund_total: Number(fund.rows[0].s),
+    fund_in_total: Number(fund.rows[0].s),
+    fund_out_total: Number(fundOut.rows[0].s),
+    admin_balance: adminBal.rows.length ? Number(adminBal.rows[0].b) : 0,
     pending_accounts: Number(pendAcc.rows[0].c),
     signup_fees_total: Number(feeSum.rows[0].s),
   });
@@ -757,8 +908,8 @@ app.post('/api/admin/deposits/:id/:action', auth, staffOnly, ah(async (req, res)
 app.get('/api/admin/orders', auth, staffOnly, ah(async (req, res) => {
   const status = req.query.status;
   const q = status
-    ? 'SELECT o.*, u.name, u.phone FROM orders o JOIN users u ON u.id=o.user_id WHERE o.status=$1 ORDER BY o.id DESC LIMIT 200'
-    : 'SELECT o.*, u.name, u.phone FROM orders o JOIN users u ON u.id=o.user_id ORDER BY o.id DESC LIMIT 200';
+    ? 'SELECT o.id, o.user_id, o.offer_id, o.offer_title, o.operator, o.target_number, o.price, o.status, o.order_kind, o.bill_type, o.bill_month, o.account_number, o.created_at, o.updated_at, u.name, u.phone FROM orders o JOIN users u ON u.id=o.user_id WHERE o.status=$1 ORDER BY o.id DESC LIMIT 200'
+    : 'SELECT o.id, o.user_id, o.offer_id, o.offer_title, o.operator, o.target_number, o.price, o.status, o.order_kind, o.bill_type, o.bill_month, o.account_number, o.created_at, o.updated_at, u.name, u.phone FROM orders o JOIN users u ON u.id=o.user_id ORDER BY o.id DESC LIMIT 200';
   const r = await pool.query(q, status ? [status] : []);
   res.json(r.rows);
 }));
@@ -774,6 +925,8 @@ app.post('/api/admin/orders/:id/:action', auth, staffOnly, ah(async (req, res) =
     if (order.status !== 'pending') return { status: 409, body: { error: 'Already decided' } };
     if (action === 'complete') {
       await client.query("UPDATE orders SET status='completed', updated_at=NOW() WHERE id=$1", [id]);
+      // v1.2 Fund OUT: the admin pays this amount out to fulfil the order.
+      await recordPayout(client, { orderId: id, userId: order.user_id, amount: Number(order.price), description: 'Fulfilment payout — order #' + id + ' (' + order.offer_title + ')' });
       return { status: 200, body: { ok: true } };
     }
     await client.query('UPDATE users SET balance = balance + $1 WHERE id = $2', [Number(order.price), order.user_id]);
@@ -812,6 +965,8 @@ app.post('/api/admin/withdrawals/:id/:action', auth, staffOnly, ah(async (req, r
     if (wd.status !== 'pending') return { status: 409, body: { error: 'Already decided' } };
     if (action === 'approve') {
       await client.query("UPDATE withdrawals SET status='approved', decided_at=NOW() WHERE id=$1", [id]);
+      // v1.2 Fund OUT: the approved withdrawal money is paid out.
+      await recordPayout(client, { withdrawalId: id, userId: wd.user_id, amount: Number(wd.net), description: 'Withdrawal payout — #' + id + ' (' + wd.method + ' → ' + wd.number + ')' });
       return { status: 200, body: { ok: true } };
     }
     await client.query('UPDATE users SET balance = balance + $1 WHERE id = $2', [Number(wd.amount), wd.user_id]);
@@ -825,12 +980,14 @@ app.post('/api/admin/withdrawals/:id/:action', auth, staffOnly, ah(async (req, r
   res.status(result.status).json(result.body);
 }));
 
-// Offers management — admin AND moderator can add/edit/remove.
+// Offers management — v1.2: ADMIN ONLY (services and their
+// sub-options/offers are A-to-Z admin control; moderators cannot
+// manage them).
 app.get('/api/admin/offers', auth, staffOnly, ah(async (req, res) => {
   const r = await pool.query('SELECT * FROM offers ORDER BY type, price');
   res.json(r.rows);
 }));
-app.post('/api/admin/offers', auth, staffOnly, ah(async (req, res) => {
+app.post('/api/admin/offers', auth, adminOnly, ah(async (req, res) => {
   const { operator, type, title, title_bn, description, price, validity_days, details } = req.body;
   if (!OPERATORS.includes(operator) && operator !== 'All') return res.status(400).json({ error: 'Choose an operator' });
   if (!OFFER_TYPES.includes(type)) return res.status(400).json({ error: 'Choose an offer type' });
@@ -844,7 +1001,7 @@ app.post('/api/admin/offers', auth, staffOnly, ah(async (req, res) => {
   );
   res.json({ ok: true, id: r.rows[0].id });
 }));
-app.put('/api/admin/offers/:id', auth, staffOnly, ah(async (req, res) => {
+app.put('/api/admin/offers/:id', auth, adminOnly, ah(async (req, res) => {
   const id = Number(req.params.id);
   const { operator, type, title, title_bn, description, price, validity_days, details, active } = req.body;
   if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid offer' });
@@ -867,11 +1024,62 @@ app.put('/api/admin/offers/:id', auth, staffOnly, ah(async (req, res) => {
   if (!r.rows.length) return res.status(404).json({ error: 'Offer not found' });
   res.json({ ok: true, offer: r.rows[0] });
 }));
-app.delete('/api/admin/offers/:id', auth, staffOnly, ah(async (req, res) => {
+app.delete('/api/admin/offers/:id', auth, adminOnly, ah(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid offer' });
   const r = await pool.query('DELETE FROM offers WHERE id = $1', [id]);
   if (!r.rowCount) return res.status(404).json({ error: 'Offer not found' });
+  res.json({ ok: true });
+}));
+
+// ---------------- v1.2: services management (ADMIN ONLY) ----------------
+// A-to-Z admin control: add a new service, edit any service, delete any
+// service. Offers inside a service are managed via the offers endpoints
+// (also admin-only). Moderators cannot manage services or offers.
+app.get('/api/admin/services', auth, staffOnly, ah(async (req, res) => {
+  const r = await pool.query('SELECT * FROM services ORDER BY sort_order, id');
+  res.json(r.rows);
+}));
+app.post('/api/admin/services', auth, adminOnly, ah(async (req, res) => {
+  const key = typeof req.body.service_key === 'string' ? req.body.service_key.trim().toLowerCase() : '';
+  const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
+  if (!/^[a-z0-9_]{2,30}$/.test(key)) return res.status(400).json({ error: 'Service key: 2–30 letters, digits or _' });
+  if (!title || title.length > 80) return res.status(400).json({ error: 'Enter a service title' });
+  try {
+    const r = await pool.query(
+      'INSERT INTO services (service_key, title, title_bn, description, details, sort_order) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
+      [key, title, (req.body.title_bn || '').trim() || null, (req.body.description || '').trim(), (req.body.details || '').trim(), Number(req.body.sort_order) || 0]
+    );
+    res.json({ ok: true, service: r.rows[0] });
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: 'A service with this key already exists' });
+    throw e;
+  }
+}));
+app.put('/api/admin/services/:id', auth, adminOnly, ah(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid service' });
+  const r = await pool.query(
+    `UPDATE services SET
+       title = COALESCE($2, title), title_bn = COALESCE($3, title_bn),
+       description = COALESCE($4, description), details = COALESCE($5, details),
+       sort_order = COALESCE($6, sort_order), active = COALESCE($7, active)
+     WHERE id = $1 RETURNING *`,
+    [id, req.body.title ? String(req.body.title).trim() : null,
+     req.body.title_bn !== undefined ? (req.body.title_bn || null) : null,
+     req.body.description !== undefined ? req.body.description : null,
+     req.body.details !== undefined ? req.body.details : null,
+     req.body.sort_order !== undefined ? Number(req.body.sort_order) : null,
+     req.body.active !== undefined ? !!req.body.active : null]
+  );
+  if (!r.rows.length) return res.status(404).json({ error: 'Service not found' });
+  res.json({ ok: true, service: r.rows[0] });
+}));
+app.delete('/api/admin/services/:id', auth, adminOnly, ah(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid service' });
+  const r = await pool.query('DELETE FROM services WHERE id = $1', [id]);
+  if (!r.rowCount) return res.status(404).json({ error: 'Service not found' });
   res.json({ ok: true });
 }));
 
@@ -949,14 +1157,32 @@ app.post('/api/admin/accounts/:id/:action', auth, adminOnly, ah(async (req, res)
   res.status(result.status).json(result.body);
 }));
 
-// ---------------- v1.1: separate fund ----------------
+// ---------------- v1.1/v1.2: separate funds ----------------
+// Fund IN = offer-sale money (fund_entries). Fund OUT = money the admin
+// pays out fulfilling orders / approving withdrawals (payout_entries).
 app.get('/api/admin/fund', auth, staffOnly, ah(async (req, res) => {
   const total = await pool.query('SELECT COALESCE(SUM(amount),0) AS s FROM fund_entries');
+  const outTotal = await pool.query('SELECT COALESCE(SUM(amount),0) AS s FROM payout_entries');
   const r = await pool.query(
     `SELECT f.*, u.name, u.phone FROM fund_entries f JOIN users u ON u.id=f.user_id
      ORDER BY f.id DESC LIMIT 200`
   );
-  res.json({ total: Number(total.rows[0].s), entries: r.rows });
+  const p = await pool.query(
+    `SELECT f.*, u.name, u.phone FROM payout_entries f JOIN users u ON u.id=f.user_id
+     ORDER BY f.id DESC LIMIT 200`
+  );
+  res.json({ total: Number(total.rows[0].s), fund_in_total: Number(total.rows[0].s), fund_out_total: Number(outTotal.rows[0].s), entries: r.rows, payouts: p.rows });
+}));
+
+// Single order (staff) — includes bill fields and the bill photo.
+app.get('/api/admin/orders/:id', auth, staffOnly, ah(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid order' });
+  const r = await pool.query(
+    'SELECT o.*, u.name, u.phone FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id = $1', [id]
+  );
+  if (!r.rows.length) return res.status(404).json({ error: 'Order not found' });
+  res.json(r.rows[0]);
 }));
 
 // ---------------- v1.1: PDF reports (sales + deposits, any day / month) ----------------
@@ -1091,10 +1317,10 @@ app.post('/api/admin/users/:id/balance', auth, adminOnly, ah(async (req, res) =>
   res.status(result.status).json(result.body);
 }));
 app.get('/api/admin/settings', auth, adminOnly, ah(async (req, res) => {
-  res.json({ payment_number: await getSetting('payment_number'), payment_methods: await getSetting('payment_methods') });
+  res.json({ payment_number: await getSetting('payment_number'), payment_methods: await getSetting('payment_methods'), notice_en: await getSetting('notice_en') || DEFAULT_NOTICE_EN, notice_bn: await getSetting('notice_bn') || DEFAULT_NOTICE_BN });
 }));
 app.put('/api/admin/settings', auth, adminOnly, ah(async (req, res) => {
-  const { payment_number, payment_methods } = req.body;
+  const { payment_number, payment_methods, notice_en, notice_bn } = req.body;
   if (payment_number !== undefined) {
     if (!validPhone(payment_number)) return res.status(400).json({ error: 'Enter a valid payment number (01XXXXXXXXX)' });
     await pool.query("INSERT INTO settings (key, value) VALUES ('payment_number', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [payment_number.trim()]);
@@ -1104,6 +1330,15 @@ app.put('/api/admin/settings', auth, adminOnly, ah(async (req, res) => {
     const allowed = ['bKash', 'Nagad', 'Rocket', 'Upay', 'Sure Cash'];
     if (!list.length || !list.every(m => allowed.includes(m))) return res.status(400).json({ error: 'Choose payment methods' });
     await pool.query("INSERT INTO settings (key, value) VALUES ('payment_methods', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [list.join(',')]);
+  }
+  // v1.2: front-page "How it works" notice, editable by the admin (EN + BN).
+  if (notice_en !== undefined) {
+    if (typeof notice_en !== 'string' || !notice_en.trim() || notice_en.length > 5000) return res.status(400).json({ error: 'Enter the English notice text' });
+    await pool.query("INSERT INTO settings (key, value) VALUES ('notice_en', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [notice_en.trim()]);
+  }
+  if (notice_bn !== undefined) {
+    if (typeof notice_bn !== 'string' || !notice_bn.trim() || notice_bn.length > 5000) return res.status(400).json({ error: 'Enter the Bangla notice text' });
+    await pool.query("INSERT INTO settings (key, value) VALUES ('notice_bn', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [notice_bn.trim()]);
   }
   res.json({ ok: true });
 }));
@@ -1131,4 +1366,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, pool, initDb, calcCommission, calcCommissionBase, calcWithdraw, calcInstantBonus, makeReferralCode, dhakaDate, OPERATORS, OFFER_TYPES, ADMIN_EMAIL, CONTACT_PHONE, DEFAULT_PAYMENT_NUMBER, MIN_WITHDRAW, SIGNUP_FEE, REFERRAL_BONUS };
+module.exports = { app, pool, initDb, calcCommission, calcCommissionBase, calcWithdraw, calcInstantBonus, makeReferralCode, dhakaDate, OPERATORS, OFFER_TYPES, ADMIN_EMAIL, CONTACT_PHONE, DEFAULT_PAYMENT_NUMBER, MIN_WITHDRAW, SIGNUP_FEE, REFERRAL_BONUS, SERVICE_TYPES, DEFAULT_NOTICE_EN, MAX_BILL_PHOTO_BYTES };

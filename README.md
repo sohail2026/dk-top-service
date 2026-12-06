@@ -25,11 +25,28 @@ Owner: Tahsan Ahmad Sohel · Contact: 01833990407 · Dhaka, Bangladesh
 - **Referral:** when a new account registered via your link is approved,
   **you (the referrer) get a Tk20 commission**. The new user gets
   nothing. The Tk20 earns no daily commission.
-- **Separate fund:** money deducted for offer orders goes into a
-  separate fund (Admin → Fund), removed again if the order is
-  rejected/cancelled and refunded.
+- **Separate funds (v1.2):** Fund IN — offer-sale amounts are added when a
+  customer buys an offer. Fund OUT — amounts the admin pays out when
+  fulfilling/completing an order or approving a withdrawal. Both totals
+  and their entry lists are visible in Admin → Fund, and the admin
+  panel shows the SINGLE admin wallet. Staff (admin/moderator)
+  accounts **cannot buy offers**.
+- **Service detail views (v1.2):** clicking an "Our Services" card
+  opens its detail view — Mobile Recharge has a custom-recharge form
+  (any number + any amount), Internet/Drive show their offers, Bill
+  Payment has a form (Palli Bidyut Prepaid/Postpaid, month, account
+  number, amount, bill-paper photo up to 600 KB — the admin sees the
+  photo in the order detail), Mobile Banking / Add Money open the
+  deposit/withdraw forms.
 - **PDF reports:** Admin → Reports — sales and deposits reports for
-  any day or month (12 months) as PDF.
+  any day or month (12 months) as PDF, picked from a calendar date /
+  month picker (no manual typing).
+- **Editable front notice (v1.2):** the "How it works" notice on the
+  home page is editable by the admin (EN + BN) in Admin → Settings.
+  The old top hero line about no auto-recharge API was removed.
+- **A-to-Z admin control (v1.2):** only the admin can add a new
+  service, edit any service, add offers inside a service, or delete
+  any service or offer. Moderators cannot manage services or offers.
 - **Orders:** pick operator + offer + mobile number → wallet deducted at
   order → admin marks **Complete** or **Reject** (rejected = full refund).
   **There is no real telecom recharge API — the admin fulfils every
@@ -38,19 +55,20 @@ Owner: Tahsan Ahmad Sohel · Contact: 01833990407 · Dhaka, Bangladesh
   receive Tk950). Admin approves (money sent manually) or rejects
   (full refund).
 - **Admin panel:** approve accounts (Tk299 fee) / deposits / orders /
-  withdrawals, manage offers (add/edit/remove — per operator, type
-  internet/minute/SMS/combo/drive, price, validity, active/inactive),
-  view balances and the separate fund, download PDF reports, update the
-  payment number, manage users (incl. delete), manual balance adjust,
-  commission history, change admin PIN.
+  withdrawals, manage services (add/edit/remove — admin only) and
+  offers (add/edit/remove — admin only), view balances, the two funds
+  and the single admin wallet, download PDF reports, update the
+  payment number and the front-page notice, manage users (incl.
+  delete), manual balance adjust, commission history, change admin
+  PIN.
 - **Moderator:** admin promotes a registered user to moderator.
   Moderators can approve accounts? No — accounts are admin-only.
   Moderators can approve deposits/orders/withdrawals, view balances,
-  fund and reports, and manage offers, but **cannot** change the payment
-  number, change settings, manage users, adjust balances, or run the
-  commission for all users.
+  fund and reports, but **cannot** change the payment number, change
+  settings, manage users, adjust balances, manage services/offers,
+  buy offers, or run the commission for all users.
 
-## Money rules (owner-confirmed, v1.1, 2026-12-07)
+## Money rules (owner-confirmed, v1.2, 2026-12-07)
 
 | Rule | Value |
 |---|---|
@@ -60,6 +78,9 @@ Owner: Tahsan Ahmad Sohel · Contact: 01833990407 · Dhaka, Bangladesh
 | Referral commission (to referrer, on approval) | Tk20 (no daily commission on it) |
 | Minimum withdrawal | Tk500 |
 | Withdrawal charge | 5% |
+| Fund IN (offer sales) | added on every order; removed on refund |
+| Fund OUT (admin payouts) | added when an order is completed or a withdrawal approved |
+| Bill-paper photo | JPG/PNG/WebP, max 600 KB |
 
 ⚠️ **The 1% daily commission is the owner's choice and is not
 sustainable long-term:** it pays 30% a month on balances, so the
@@ -121,7 +142,10 @@ DATABASE_URL='postgresql://.../dk_top_service_test' ADMIN_PIN='1234' npm test
                     # Tk299 fee + approval, referral to referrer, instant
                     # 1% deposit bonus, order + separate fund, withdraw +
                     # 5% charge, commission once-a-day, PDF reports,
-                    # moderator allowed/forbidden actions)
+                    # moderator allowed/forbidden actions, v1.2: custom
+                    # recharge, bill payment + photo, Fund IN/OUT,
+                    # services CRUD (admin-only), editable notice,
+                    # staff cannot buy offers)
 ```
 
 ## Limits (stated plainly)
@@ -129,6 +153,10 @@ DATABASE_URL='postgresql://.../dk_top_service_test' ADMIN_PIN='1234' npm test
 - No OTP/SMS verification — anyone can register with someone else's
   phone/email, as in DK Digital Agency. Admin should check new users.
 - No real auto-recharge API — admin fulfils orders manually.
+  (The home page no longer says this at the top, per the owner's
+  request — it is still true.)
+- Bill photos are stored as base64 in the database (max 600 KB each);
+  very many bill photos will grow the database.
 - No Play Store listing — this is a web app. Publishing on Play Store
   needs a $25 Google Play Developer account + APK/AAB + Google review.
 - Daily 1% commission is user-chosen; see the sustainability warning

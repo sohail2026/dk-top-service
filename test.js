@@ -54,7 +54,7 @@ async function integration() {
   console.log('\nIntegration tests (live DB):');
   const { app, pool, initDb } = require('./server');
   // Clean slate for the TEST database only.
-  await pool.query('DROP TABLE IF EXISTS commission_log, transactions, withdrawals, orders, deposits, offers, sessions, settings, users, signup_payments, fund_entries CASCADE');
+  await pool.query('DROP TABLE IF EXISTS commission_log, transactions, withdrawals, orders, deposits, offers, sessions, settings, users, signup_payments, fund_entries, payout_entries, services CASCADE');
   await initDb();
   const server = await new Promise((res) => { const s = app.listen(0, () => res(s)); });
   const base = 'http://127.0.0.1:' + server.address().port;
@@ -86,7 +86,7 @@ async function integration() {
     const r = await call(null, '/api/health');
     assert.strictEqual(r.status, 200); assert.strictEqual(r.body.ok, true);
   });
-  await icheck('public offers seeded (13) + v1.1 rules', async () => {
+  await icheck('public offers seeded (13) + v1.1 rules + v1.2 services/notice', async () => {
     const r = await call(null, '/api/public');
     assert.strictEqual(r.status, 200);
     assert.strictEqual(r.body.offers.length, 13);
@@ -95,6 +95,12 @@ async function integration() {
     assert.strictEqual(r.body.rules.instant_bonus, '1% on every approved deposit');
     assert.strictEqual(r.body.rules.referral_bonus_to, 'referrer');
     assert.strictEqual(r.body.contact_phone, '01833990407');
+    assert.strictEqual(r.body.services.length, 6);
+    assert.ok(r.body.services.some((s) => s.key === 'recharge'));
+    assert.ok(r.body.services.some((s) => s.key === 'bill'));
+    assert.ok(r.body.notice && r.body.notice.en.includes('Tk299'));
+    assert.ok(r.body.notice && r.body.notice.bn.includes('২৯৯'));
+    assert.strictEqual(r.body.heroNote, undefined);
   });
   await icheck('admin seeded from ADMIN_PIN env (login works)', async () => {
     const r = await call('admin', '/api/login', { method: 'POST', body: JSON.stringify({ identifier: 'amilih933@gmail.com', pin: process.env.ADMIN_PIN || '1234' }) });
@@ -256,6 +262,97 @@ async function integration() {
   await icheck('separate fund still holds Tk149 after order completed', async () => {
     const fund = await call('admin', '/api/admin/fund');
     assert.strictEqual(Number(fund.body.total), 149);
+    assert.strictEqual(Number(fund.body.fund_in_total), 149);
+  });
+  await icheck('v1.2: admin cannot buy an offer (403)', async () => {
+    const pub = await call(null, '/api/public');
+    const offer = pub.body.offers.find((o) => o.title === '3GB Daily Pack');
+    const r = await call('admin', '/api/orders', { method: 'POST', body: JSON.stringify({ offer_id: offer.id, operator: 'Grameenphone', target_number: '01811111111' }) });
+    assert.strictEqual(r.status, 403, JSON.stringify(r.body));
+  });
+  await icheck('v1.2: custom recharge Tk100 — deducted, Fund IN +100, Fund OUT unchanged until complete', async () => {
+    const before = await call('admin', '/api/admin/fund');
+    assert.strictEqual(Number(before.body.fund_out_total), 149); // 10GB completion already paid out
+    const r = await call('alice', '/api/orders/custom', { method: 'POST', body: JSON.stringify({ operator: 'Robi', target_number: '01899999999', amount: 100 }) });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    const w = await call('alice', '/api/wallet');
+    assert.strictEqual(Math.round(Number(w.body.balance) * 100) / 100, 799.81);
+    const fund = await call('admin', '/api/admin/fund');
+    assert.strictEqual(Number(fund.body.fund_in_total), 249);
+    assert.strictEqual(Number(fund.body.fund_out_total), 149);
+    const list = await call('admin', '/api/admin/orders?status=pending');
+    const mine = list.body.find((o) => o.id === r.body.id);
+    assert.strictEqual(mine.order_kind, 'custom_recharge');
+    const done = await call('admin', '/api/admin/orders/' + r.body.id + '/complete', { method: 'POST' });
+    assert.strictEqual(done.status, 200);
+    const after = await call('admin', '/api/admin/fund');
+    assert.strictEqual(Number(after.body.fund_out_total), 249); // completion pays out Tk100
+  });
+  await icheck('v1.2: bill payment — prepaid, month, account number, photo; Fund IN +120, complete pays Fund OUT', async () => {
+    const dep = await call('bob', '/api/deposits', { method: 'POST', body: JSON.stringify({ method: 'bKash', amount: 500, trxid: 'TESTBILL500' }) });
+    assert.strictEqual(dep.status, 200);
+    const ok = await call('admin', '/api/admin/deposits/' + dep.body.id + '/approve', { method: 'POST' });
+    assert.strictEqual(ok.status, 200);
+    const w0 = await call('bob', '/api/wallet');
+    assert.strictEqual(Number(w0.body.balance), 510.05); // 500 + 1% instant 5 + 1% daily 5.05
+    const photo = 'data:image/png;base64,' + Buffer.from('fake-bill-photo-bytes').toString('base64');
+    const r = await call('bob', '/api/orders/bill', { method: 'POST', body: JSON.stringify({ bill_type: 'prepaid', bill_month: '2026-12', account_number: '1234567890', amount: 120, bill_photo: photo }) });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    const w = await call('bob', '/api/wallet');
+    assert.strictEqual(Number(w.body.balance), 390.05);
+    const one = await call('admin', '/api/admin/orders/' + r.body.id);
+    assert.strictEqual(one.status, 200);
+    assert.strictEqual(one.body.order_kind, 'bill');
+    assert.strictEqual(one.body.bill_type, 'prepaid');
+    assert.strictEqual(one.body.bill_month, '2026-12');
+    assert.strictEqual(one.body.account_number, '1234567890');
+    assert.ok(one.body.bill_photo && one.body.bill_photo.startsWith('data:image/png;base64,'));
+    const fund = await call('admin', '/api/admin/fund');
+    assert.strictEqual(Number(fund.body.fund_in_total), 369);
+    const done = await call('admin', '/api/admin/orders/' + r.body.id + '/complete', { method: 'POST' });
+    assert.strictEqual(done.status, 200);
+    const after = await call('admin', '/api/admin/fund');
+    assert.strictEqual(Number(after.body.fund_out_total), 369);
+  });
+  await icheck('v1.2: bill payment rejects bad type/month/account (400)', async () => {
+    const r1 = await call('bob', '/api/orders/bill', { method: 'POST', body: JSON.stringify({ bill_type: 'x', bill_month: '2026-12', account_number: '1234567890', amount: 50 }) });
+    assert.strictEqual(r1.status, 400);
+    const r2 = await call('bob', '/api/orders/bill', { method: 'POST', body: JSON.stringify({ bill_type: 'postpaid', bill_month: 'Dec', account_number: '1234567890', amount: 50 }) });
+    assert.strictEqual(r2.status, 400);
+    const r3 = await call('bob', '/api/orders/bill', { method: 'POST', body: JSON.stringify({ bill_type: 'postpaid', bill_month: '2026-12', account_number: 'ab', amount: 50 }) });
+    assert.strictEqual(r3.status, 400);
+  });
+  await icheck('v1.2: admin overview shows single admin wallet + both funds', async () => {
+    const ov = await call('admin', '/api/admin/overview');
+    assert.strictEqual(ov.status, 200);
+    // In this test DB the admin never received money, so the single admin
+    // wallet is Tk0 — the field must exist and be a number.
+    assert.ok(Number.isFinite(Number(ov.body.admin_balance)));
+    assert.strictEqual(Number(ov.body.admin_balance), 0);
+    assert.strictEqual(Number(ov.body.fund_in_total), 369);
+    assert.strictEqual(Number(ov.body.fund_out_total), 369);
+  });
+  await icheck('v1.2: admin can add/delete a service; public list updates', async () => {
+    const add = await call('admin', '/api/admin/services', { method: 'POST', body: JSON.stringify({ service_key: 'testsvc', title: 'Test Service', title_bn: 'টেস্ট সার্ভিস', description: 'test only', details: 'test' }) });
+    assert.strictEqual(add.status, 200, JSON.stringify(add.body));
+    const pub = await call(null, '/api/public');
+    assert.strictEqual(pub.body.services.length, 7);
+    assert.ok(pub.body.services.some((s) => s.key === 'testsvc'));
+    const del = await call('admin', '/api/admin/services/' + add.body.service.id, { method: 'DELETE' });
+    assert.strictEqual(del.status, 200);
+    const pub2 = await call(null, '/api/public');
+    assert.strictEqual(pub2.body.services.length, 6);
+  });
+  await icheck('v1.2: customer cannot manage services (403)', async () => {
+    const r = await call('bob', '/api/admin/services', { method: 'POST', body: JSON.stringify({ service_key: 'badsvc', title: 'Bad' }) });
+    assert.strictEqual(r.status, 403);
+  });
+  await icheck('v1.2: admin can update the front notice; public shows it', async () => {
+    const r = await call('admin', '/api/admin/settings', { method: 'PUT', body: JSON.stringify({ notice_en: 'Test notice v1.2 — please read.', notice_bn: 'টেস্ট নোটিশ v1.2' }) });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    const pub = await call(null, '/api/public');
+    assert.strictEqual(pub.body.notice.en, 'Test notice v1.2 — please read.');
+    assert.strictEqual(pub.body.notice.bn, 'টেস্ট নোটিশ v1.2');
   });
   await icheck('PDF reports: sales + deposits for this month return real PDFs', async () => {
     const month = dhakaDate().slice(0, 7);
@@ -283,14 +380,34 @@ async function integration() {
     const r = await call('admin', '/api/admin/users/' + alice.id + '/role', { method: 'POST', body: JSON.stringify({ role: 'moderator' }) });
     assert.strictEqual(r.status, 200);
   });
-  await icheck('moderator CAN approve deposits and manage offers', async () => {
+  await icheck('moderator CAN approve deposits (v1.2: offers/services are admin-only)', async () => {
     const r = await call('bob', '/api/deposits', { method: 'POST', body: JSON.stringify({ method: 'Nagad', amount: 200, trxid: 'TESTTX200B' }) });
     assert.strictEqual(r.status, 200);
     const ok = await call('alice', '/api/admin/deposits/' + r.body.id + '/approve', { method: 'POST' });
     assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
+  });
+  await icheck('v1.2: moderator CANNOT add offers (403) — offers are admin-only', async () => {
     const offer = await call('alice', '/api/admin/offers', { method: 'POST', body: JSON.stringify({ operator: 'Robi', type: 'drive', title: 'Test Drive', price: 99, validity_days: 3, details: 'test' }) });
+    assert.strictEqual(offer.status, 403, JSON.stringify(offer.body));
+  });
+  await icheck('v1.2: moderator CANNOT manage services (403)', async () => {
+    const r = await call('alice', '/api/admin/services', { method: 'POST', body: JSON.stringify({ service_key: 'modsvc', title: 'Mod Service' }) });
+    assert.strictEqual(r.status, 403);
+  });
+  await icheck('v1.2: moderator CANNOT update the front notice (403)', async () => {
+    const r = await call('alice', '/api/admin/settings', { method: 'PUT', body: JSON.stringify({ notice_en: 'Mod notice' }) });
+    assert.strictEqual(r.status, 403);
+  });
+  await icheck('v1.2: moderator CANNOT buy an offer (403)', async () => {
+    const pub = await call(null, '/api/public');
+    const offer = pub.body.offers.find((o) => o.title === '3GB Daily Pack');
+    const r = await call('alice', '/api/orders', { method: 'POST', body: JSON.stringify({ offer_id: offer.id, operator: 'Grameenphone', target_number: '01811111111' }) });
+    assert.strictEqual(r.status, 403, JSON.stringify(r.body));
+  });
+  await icheck('v1.2: admin CAN add and delete an offer', async () => {
+    const offer = await call('admin', '/api/admin/offers', { method: 'POST', body: JSON.stringify({ operator: 'Robi', type: 'drive', title: 'Test Drive', price: 99, validity_days: 3, details: 'test' }) });
     assert.strictEqual(offer.status, 200, JSON.stringify(offer.body));
-    const del = await call('alice', '/api/admin/offers/' + offer.body.id, { method: 'DELETE' });
+    const del = await call('admin', '/api/admin/offers/' + offer.body.id, { method: 'DELETE' });
     assert.strictEqual(del.status, 200);
   });
   await icheck('moderator CANNOT change payment number (403)', async () => {
