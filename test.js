@@ -1,4 +1,4 @@
-// Digital Recharge — tests (v1.6.1)
+// Digital Recharge — tests (v1.6.2)
 // Pure-logic tests always run. Integration tests run only when
 // DATABASE_URL is set (they use a dedicated test database and a
 // TEST admin PIN from the environment — never the real admin PIN).
@@ -207,7 +207,7 @@ async function integration() {
   });
   await icheck('v1.6: public rules are OUR rules + level fees; no reseller commission, no flat signup fee', async () => {
     const r = await call(null, '/api/public');
-    assert.strictEqual(r.body.version, '1.6.1');
+    assert.strictEqual(r.body.version, '1.6.2');
     assert.strictEqual(r.body.rules.daily_commission, '1%');
     assert.strictEqual(r.body.rules.referral_bonus, 20);
     assert.strictEqual(r.body.rules.referral_bonus_to, 'referrer');
@@ -673,7 +673,7 @@ async function integration() {
     assert.strictEqual(r.status, 200);
     assert.ok(r.contentType.includes('javascript'), r.contentType);
     const js = r.buf.toString();
-    assert.ok(js.includes('digital-recharge-v1.6.1'), 'versioned cache name missing');
+    assert.ok(js.includes('digital-recharge-v1.6.2'), 'versioned cache name missing');
     assert.ok(js.includes("startsWith('/api/')"), 'API bypass missing');
     assert.ok(js.includes("'/index.html'"), 'offline shell fallback missing');
   });
@@ -818,7 +818,7 @@ async function integration() {
     const about = js.slice(js.indexOf('function openAbout'), js.indexOf('function showForgotPin'));
     assert.ok(about.includes("t('rulesTitle')"), 'About page missing How-it-works heading');
     assert.ok(about.includes('PUB.notice'), 'About page missing the admin-editable notice');
-    assert.ok(about.includes('version 1.6.1'), 'About page version not bumped to 1.6.1');
+    assert.ok(about.includes('version 1.6.2'), 'About page version not bumped to 1.6.2');
   });
 
   // ---- v1.4.2 green 3D colour theme (user-approved preview) ----
@@ -1071,7 +1071,7 @@ async function integration() {
     assert.ok(js.includes('function bannerForm'), 'bannerForm missing');
     assert.ok(js.includes("api('/api/admin/banners')"), 'admin banners API call missing');
   });
-  await icheck('v1.6.1: home banner carousel — sliding track + dots, 4s auto-advance, tap opens Special Offers', async () => {
+  await icheck('v1.6.2: home banner carousel — sliding track + dots, 4s auto-advance, tap opens Special Offers; every slide reachable, dot matches shown slide', async () => {
     const js = (await callRaw(null, '/app.js')).buf.toString();
     const css = (await callRaw(null, '/style.css')).buf.toString();
     assert.ok(js.includes('function bannerGo'), 'bannerGo missing');
@@ -1085,10 +1085,18 @@ async function integration() {
     const rb = js.slice(js.indexOf('function renderBanners'), js.indexOf('function bannerGo'));
     assert.ok(rb.includes('openSpecialOffers()'), 'banner tap must open Special Offers');
     assert.ok(!rb.includes('BANNER_IDX++; show()'), 'old instant-swap rotation still present');
+    // v1.6.2 fix: translateX % is relative to the track's OWN width (one
+    // slide wide), so one full slide per step is -idx*100%; the old
+    // -idx*100/N% moved only 1/N of a slide, so slides 3+ never appeared.
+    const bg = js.slice(js.indexOf('function bannerGo'), js.indexOf('function bindBannerSwipe'));
+    assert.ok(bg.includes("translateX(-' + (BANNER_IDX * 100) + '%)"), 'carousel must shift one full slide per step');
+    assert.ok(!bg.includes('BANNER_IDX * 100 / list.length'), 'buggy 1/N-slide shift still present');
+    assert.ok(css.includes('.btrack .imgbanner{flex:0 0 100%'), 'each slide must be exactly one viewport wide');
+    assert.ok(bg.includes("d.classList.toggle('on', j === BANNER_IDX)"), 'active dot must match the shown slide');
   });
-  await icheck('v1.6: About page shows version 1.6.1; sw cache is digital-recharge-v1.6.1; admin panel has big-capital levels + A-to-Z settings, no reseller commission UI', async () => {
+  await icheck('v1.6: About page shows version 1.6.2; sw cache is digital-recharge-v1.6.2; admin panel has big-capital levels + A-to-Z settings, no reseller commission UI', async () => {
     const js = (await callRaw(null, '/app.js')).buf.toString();
-    assert.ok(js.includes('version 1.6.1'), 'About version not bumped to 1.6.1');
+    assert.ok(js.includes('version 1.6.2'), 'About version not bumped to 1.6.2');
     assert.ok(js.includes('function openDownline'), 'openDownline missing');
     assert.ok(js.includes('function doCreateDownline'), 'doCreateDownline missing');
     assert.ok(js.includes('function giveBalance'), 'giveBalance missing');
@@ -1104,7 +1112,7 @@ async function integration() {
     assert.ok(!js.includes('rate_retailer'), 'commission rate fields still present');
     assert.ok(!js.includes('commission_rates'), 'commission_rates still sent to settings');
     const sw = (await callRaw(null, '/sw.js')).buf.toString();
-    assert.ok(sw.includes('digital-recharge-v1.6.1'), 'sw cache not bumped to 1.6.1');
+    assert.ok(sw.includes('digital-recharge-v1.6.2'), 'sw cache not bumped to 1.6.2');
   });
 
   // ---- v1.6 home banners ----

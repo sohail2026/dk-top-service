@@ -120,14 +120,20 @@ function renderBanners() {
   bindBannerSwipe();
   bannerGo(0);
 }
-// v1.6.1: carousel controls — slide to banner i (wraps around), highlight
+// v1.6.2: carousel controls — slide to banner i (wraps around), highlight
 // its dot, and restart the 4-second auto-advance timer.
+// FIX (v1.6.2): the old code moved the track by (idx * 100 / N)% — but a
+// translateX % is relative to the track's OWN width, and the track is a
+// block div exactly one slide wide (each slide is flex 0 0 100% of it), so
+// each step moved only 1/N of a slide: slides 1-2 were the only ones ever
+// visible and slides 3-5 never entered the viewport. One full slide per
+// step is translateX(-idx * 100)% of the track width.
 function bannerGo(i) {
   const list = (PUB && PUB.banners) || [];
   if (!list.length) return;
   BANNER_IDX = ((i % list.length) + list.length) % list.length;
   const track = document.getElementById('btrack');
-  if (track) track.style.transform = 'translateX(-' + (BANNER_IDX * 100 / list.length) + '%)';
+  if (track) track.style.transform = 'translateX(-' + (BANNER_IDX * 100) + '%)';
   document.querySelectorAll('#bdots button').forEach((d, j) => d.classList.toggle('on', j === BANNER_IDX));
   if (BANNER_TIMER) { clearInterval(BANNER_TIMER); BANNER_TIMER = null; }
   if (list.length > 1) BANNER_TIMER = setInterval(() => bannerGo(BANNER_IDX + 1), 4000);
@@ -299,7 +305,7 @@ function openCampaign() {
 // v1.4: App About — name, version, contact, payment info.
 // v1.4.1: the admin-editable "How it works" notice lives here now
 // (it used to be a section on the home page).
-// v1.6: version 1.6.1; the About text, contact and payment numbers come
+// v1.6: version 1.6.2; the About text, contact and payment numbers come
 // from the server (admin-editable in Settings).
 function openAbout() {
   const notice = PUB?.notice ? (LANG === 'bn' ? PUB.notice.bn : PUB.notice.en) : '';
@@ -307,7 +313,7 @@ function openAbout() {
   const phone = PUB?.contact_phone || '01833990407';
   const pay = PUB?.payment_number || '01833990497';
   showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>Digital Recharge</h3></div>
-    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৬.১' : 'Telecom Recharge & Offers — version 1.6.1'}</p>
+    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৬.২' : 'Telecom Recharge & Offers — version 1.6.2'}</p>
     <p>${esc(about)}</p>
     <h3 style="margin-top:14px">${t('rulesTitle')}</h3>
     <div class="notice">${notice ? esc(notice).replace(/\n/g, '<br>') : (LANG === 'bn' ? 'নোটিশ এখনো দেওয়া হয়নি।' : 'No notice yet.')}</div>
