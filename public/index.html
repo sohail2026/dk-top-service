@@ -40,7 +40,7 @@
       <button class="tile" onclick="openCampaign()"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15 9a4 4 0 010 6M18 7a8 8 0 010 10"/></svg></span><span data-i18n="tileCampaign">Campaign</span></button>
       <button class="tile" onclick="openAbout()"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span><span data-i18n="tileAbout">App About</span></button>
     </div>
-    <div class="banners">
+    <div class="banners" id="bannersBox">
       <button class="banner b1" onclick="tileAddMoney()"><h3 data-i18n="banner1Title">Daily 1% commission</h3><p data-i18n="banner1Sub">Earn 1% every day on your wallet balance — plus an instant 1% bonus on every approved deposit.</p></button>
       <button class="banner b2" onclick="tileReferral()"><h3 data-i18n="banner2Title">Refer &amp; earn ৳20</h3><p data-i18n="banner2Sub">Share your referral link — when your friend registers and is approved, you get ৳20.</p></button>
     </div>
@@ -87,6 +87,9 @@
       <button onclick="adminTab('reports',this)">Reports (PDF)</button>
       <button onclick="adminTab('offers',this)" data-i18n="tabOffers">Offers</button>
       <button id="servicesTabBtn" onclick="adminTab('services',this)">Services</button>
+      <button id="bannersTabBtn" onclick="adminTab('banners',this)">Banners</button>
+      <button id="helplineTabBtn" onclick="adminTab('helpline',this)">Helpline</button>
+      <button id="kycTabBtn" onclick="adminTab('kyc',this)">KYC</button>
       <button onclick="adminTab('commissions',this)" data-i18n="tabCommissions">Commissions</button>
       <button id="usersTabBtn" onclick="adminTab('users',this)" data-i18n="tabUsers">Users</button>
       <button id="settingsTabBtn" onclick="adminTab('settings',this)" data-i18n="tabSettings">Settings</button>

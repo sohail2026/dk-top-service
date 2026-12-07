@@ -98,3 +98,19 @@ footer h3{color:#fff}
 .langbtn{border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.15);color:#fff;border-radius:8px;padding:7px 10px;font-weight:700}
 .balpill{background:rgba(255,255,255,.22);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:20px;padding:7px 12px;font-weight:800;font-size:13px}
 @media(max-width:640px){.hero h1{font-size:26px}.banners{grid-template-columns:1fr}.tile{font-size:12px;padding:12px 4px 10px}}
+
+/* ---- v1.6: image banners, helpline chat, cash-out tiles, profile menu ---- */
+.imgbanner{border:0;padding:0;border-radius:18px;overflow:hidden;cursor:pointer;width:100%;box-shadow:0 6px 14px rgba(6,95,70,.28);background:#fff}
+.imgbanner img{display:block;width:100%;height:auto}
+.chatlog{max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.chatmsg{max-width:85%;padding:8px 12px;border-radius:12px;font-size:14px;line-height:1.4;white-space:pre-wrap}
+.chatmsg.me{align-self:flex-end;background:#047857;color:#fff}
+.chatmsg.them{align-self:flex-start;background:#e7f5ec;color:#1c2b21}
+.quickrow{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.quickrow button{padding:6px 10px;font-size:13px}
+.menulist{display:flex;flex-direction:column;margin:10px 0}
+.menulist button{background:none;border:0;border-bottom:1px solid #e5e7eb;text-align:left;padding:13px 4px;font-size:15px;color:#1c2b21;display:flex;justify-content:space-between;align-items:center;cursor:pointer;font-weight:600}
+.menulist button span.chev{color:#9ca3af}
+.profilecard{display:flex;gap:12px;align-items:center;padding:12px;background:#f0fdf4;border-radius:14px;margin:10px 0}
+.profilecard img{width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid #047857;background:#fff}
+.paybadge{display:inline-flex;align-items:center;justify-content:center;min-width:64px;height:30px;padding:0 10px;border-radius:8px;color:#fff;font-weight:800;font-size:13px}

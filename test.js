@@ -1,4 +1,4 @@
-// Digital Recharge — tests
+// Digital Recharge — tests (v1.6.0)
 // Pure-logic tests always run. Integration tests run only when
 // DATABASE_URL is set (they use a dedicated test database and a
 // TEST admin PIN from the environment — never the real admin PIN).
@@ -6,7 +6,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { calcCommission, calcCommissionBase, calcWithdraw, calcInstantBonus, calcResellerCommission, canCreateDownline, canTransfer, makeReferralCode, dhakaDate, OPERATORS, OFFER_TYPES, SIGNUP_FEE, REFERRAL_BONUS, RESELLER_LEVELS, LEVEL_RANK, DEFAULT_COMMISSION_RATES } = require('./server');
+const { calcCommission, calcCommissionBase, calcWithdraw, calcInstantBonus, canCreateDownline, canTransfer, makeReferralCode, dhakaDate, OPERATORS, OFFER_TYPES, SIGNUP_FEE, REFERRAL_BONUS, RESELLER_LEVELS, LEVEL_RANK, LEVEL_FEES, LEVEL_LABELS, DAILY_COMMISSION_RATE, INSTANT_BONUS_RATE, WITHDRAW_CHARGE_RATE, MIN_WITHDRAW, DEFAULT_TICKER_EN, DEFAULT_TICKER_BN, DEFAULT_ABOUT_EN, DEFAULT_ABOUT_BN } = require('./server');
 
 let passed = 0, failed = 0;
 function check(name, fn) {
@@ -21,6 +21,8 @@ check('commission: 1% of 1500 = 15', () => assert.strictEqual(calcCommission(150
 check('commission: zero balance = 0', () => assert.strictEqual(calcCommission(0), 0));
 check('commission: negative balance = 0', () => assert.strictEqual(calcCommission(-100), 0));
 check('commission: 1% of 49 = 0.49 (rounded)', () => assert.strictEqual(calcCommission(49), 0.49));
+check('commission: custom rate 2% of 1000 = 20 (admin-editable rate)', () => assert.strictEqual(calcCommission(1000, 0.02), 20));
+check('commission: custom rate 0% = 0', () => assert.strictEqual(calcCommission(1000, 0), 0));
 check('commission base: referral bonus is exempt (1000 total, 20 bonus -> base 980)', () => assert.strictEqual(calcCommissionBase(1000, 20), 980));
 check('commission base: all-bonus balance -> base 0', () => assert.strictEqual(calcCommissionBase(20, 20), 0));
 check('commission base: no bonus -> base = balance', () => assert.strictEqual(calcCommissionBase(1000, 0), 1000));
@@ -28,12 +30,58 @@ check('commission on exempt base: 1% of 980 = 9.8', () => assert.strictEqual(cal
 check('withdraw: 1000 -> charge 50, net 950', () => assert.deepStrictEqual(calcWithdraw(1000), { charge: 50, net: 950 }));
 check('withdraw: 500 -> charge 25, net 475', () => assert.deepStrictEqual(calcWithdraw(500), { charge: 25, net: 475 }));
 check('withdraw: 999 -> charge 49.95, net 949.05', () => assert.deepStrictEqual(calcWithdraw(999), { charge: 49.95, net: 949.05 }));
+check('withdraw: custom rate 10% of 1000 -> charge 100, net 900', () => assert.deepStrictEqual(calcWithdraw(1000, 0.1), { charge: 100, net: 900 }));
+check('withdraw: custom rate 0% -> no charge', () => assert.deepStrictEqual(calcWithdraw(1000, 0), { charge: 0, net: 1000 }));
 check('instant bonus: 1% of 1000 = 10', () => assert.strictEqual(calcInstantBonus(1000), 10));
 check('instant bonus: 1% of 5000 = 50', () => assert.strictEqual(calcInstantBonus(5000), 50));
 check('instant bonus: 1% of 99 = 0.99', () => assert.strictEqual(calcInstantBonus(99), 0.99));
 check('instant bonus: 0 -> 0', () => assert.strictEqual(calcInstantBonus(0), 0));
-check('signup fee is Tk299', () => assert.strictEqual(SIGNUP_FEE, 299));
+check('instant bonus: custom rate 2% of 1000 = 20', () => assert.strictEqual(calcInstantBonus(1000, 0.02), 20));
+check('default rates: daily 1%, instant 1%, withdraw charge 5%, min withdraw 500', () => {
+  assert.strictEqual(DAILY_COMMISSION_RATE, 0.01);
+  assert.strictEqual(INSTANT_BONUS_RATE, 0.01);
+  assert.strictEqual(WITHDRAW_CHARGE_RATE, 0.05);
+  assert.strictEqual(MIN_WITHDRAW, 500);
+});
 check('referral bonus is Tk20 (to the referrer)', () => assert.strictEqual(REFERRAL_BONUS, 20));
+check('signup fee constant is Tk299 (House max level fee)', () => assert.strictEqual(SIGNUP_FEE, 299));
+check('v1.6 level fees: Retailer 199, DGM 249, House 299', () => assert.deepStrictEqual(LEVEL_FEES, { retailer: 199, dgm: 249, house: 299 }));
+check('v1.6 level labels are BIG CAPITAL letters', () => assert.deepStrictEqual(LEVEL_LABELS, { retailer: 'RETAILER', dgm: 'DGM', house: 'HOUSE', moderator: 'MODERATOR' }));
+check('v1.6 reseller levels are retailer/dgm/house only (no customer, no dealer)', () => {
+  assert.deepStrictEqual(RESELLER_LEVELS, ['retailer', 'dgm', 'house']);
+  assert.ok(!RESELLER_LEVELS.includes('customer') && !RESELLER_LEVELS.includes('dealer'));
+});
+check('level ranks: admin > house > dgm > retailer > moderator', () => {
+  assert.ok(LEVEL_RANK.admin > LEVEL_RANK.house && LEVEL_RANK.house > LEVEL_RANK.dgm && LEVEL_RANK.dgm > LEVEL_RANK.retailer && LEVEL_RANK.retailer > LEVEL_RANK.moderator);
+  assert.strictEqual(LEVEL_RANK.moderator, 0);
+});
+check('canCreateDownline v1.6: house->dgm/retailer yes, house->house no; dgm->retailer yes', () => {
+  assert.strictEqual(canCreateDownline('house', 'dgm'), true);
+  assert.strictEqual(canCreateDownline('house', 'retailer'), true);
+  assert.strictEqual(canCreateDownline('house', 'house'), false);
+  assert.strictEqual(canCreateDownline('house', 'admin'), false);
+  assert.strictEqual(canCreateDownline('dgm', 'retailer'), true);
+  assert.strictEqual(canCreateDownline('dgm', 'dgm'), false);
+  assert.strictEqual(canCreateDownline('retailer', 'retailer'), false);
+});
+check('canCreateDownline v1.6: moderator (staff) can create retailer/dgm/house; customer/dealer cannot', () => {
+  assert.strictEqual(canCreateDownline('moderator', 'retailer'), true);
+  assert.strictEqual(canCreateDownline('moderator', 'dgm'), true);
+  assert.strictEqual(canCreateDownline('moderator', 'house'), true);
+  assert.strictEqual(canCreateDownline('customer', 'retailer'), false);
+  assert.strictEqual(canCreateDownline('dealer', 'retailer'), false);
+  assert.strictEqual(canCreateDownline('admin', 'house'), true);
+});
+check('canTransfer v1.6: upper -> lower yes, same/lower -> no, moderator never, dealer is not a level', () => {
+  assert.strictEqual(canTransfer('house', 'dgm'), true);
+  assert.strictEqual(canTransfer('dgm', 'retailer'), true);
+  assert.strictEqual(canTransfer('admin', 'house'), true);
+  assert.strictEqual(canTransfer('retailer', 'retailer'), false);
+  assert.strictEqual(canTransfer('retailer', 'house'), false);
+  assert.strictEqual(canTransfer('dealer', 'retailer'), false);
+  assert.strictEqual(canTransfer('moderator', 'retailer'), false);
+  assert.strictEqual(canTransfer('house', 'moderator'), false);
+});
 check('referral code: 6 chars, unique-ish', () => {
   const a = makeReferralCode(), b = makeReferralCode();
   assert.strictEqual(a.length, 6); assert.notStrictEqual(a, b);
@@ -44,50 +92,15 @@ check('operators list has 9 operators incl. GP/Robi/Teletalk', () => {
   assert.strictEqual(OPERATORS.length, 9);
   for (const o of ['Grameenphone', 'Robi', 'Teletalk', 'Skitto', 'Ryze']) assert.ok(OPERATORS.includes(o));
 });
-check('offer types cover recharge/internet/sms/minute/drive/combo', () => {
-  for (const o of ['recharge', 'internet', 'sms', 'minute', 'drive', 'combo']) assert.ok(OFFER_TYPES.includes(o));
+check('offer types cover recharge/internet/sms/minute/drive/combo/callrate', () => {
+  for (const o of ['recharge', 'internet', 'sms', 'minute', 'drive', 'combo', 'callrate']) assert.ok(OFFER_TYPES.includes(o));
 });
-check('reseller commission: 1000 at 28/1000 = 28', () => assert.strictEqual(calcResellerCommission(1000, 28), 28));
-check('reseller commission: 199 at 30/1000 = 5.97', () => assert.strictEqual(calcResellerCommission(199, 30), 5.97));
-check('reseller commission: 49 at 30/1000 = 1.47', () => assert.strictEqual(calcResellerCommission(49, 30), 1.47));
-check('reseller commission: 0 price or 0 rate = 0', () => {
-  assert.strictEqual(calcResellerCommission(0, 28), 0);
-  assert.strictEqual(calcResellerCommission(1000, 0), 0);
+check('default ticker mentions our rules (1%, ৳20)', () => {
+  assert.ok(DEFAULT_TICKER_EN.includes('1%') && DEFAULT_TICKER_EN.includes('৳20'));
+  assert.ok(DEFAULT_TICKER_BN.includes('১%') && DEFAULT_TICKER_BN.includes('৳২০'));
 });
-check('commission rates default 28/30/33/36', () => assert.deepStrictEqual(DEFAULT_COMMISSION_RATES, { retailer: 28, dealer: 30, dgm: 33, house: 36 }));
-check('reseller levels are retailer/dealer/dgm/house', () => assert.deepStrictEqual(RESELLER_LEVELS, ['retailer', 'dealer', 'dgm', 'house']));
-check('level ranks: admin > house > dgm > dealer > retailer > customer', () => {
-  assert.ok(LEVEL_RANK.admin > LEVEL_RANK.house && LEVEL_RANK.house > LEVEL_RANK.dgm && LEVEL_RANK.dgm > LEVEL_RANK.dealer && LEVEL_RANK.dealer > LEVEL_RANK.retailer && LEVEL_RANK.retailer > LEVEL_RANK.customer);
-});
-check('canCreateDownline: house->dgm/dealer/retailer yes, house->house/admin/customer no', () => {
-  assert.strictEqual(canCreateDownline('house', 'dgm'), true);
-  assert.strictEqual(canCreateDownline('house', 'dealer'), true);
-  assert.strictEqual(canCreateDownline('house', 'retailer'), true);
-  assert.strictEqual(canCreateDownline('house', 'house'), false);
-  assert.strictEqual(canCreateDownline('house', 'admin'), false);
-  assert.strictEqual(canCreateDownline('house', 'customer'), false);
-});
-check('canCreateDownline: dgm->dealer/retailer yes, dealer->retailer yes, retailer/customer/moderator create none', () => {
-  assert.strictEqual(canCreateDownline('dgm', 'dealer'), true);
-  assert.strictEqual(canCreateDownline('dgm', 'retailer'), true);
-  assert.strictEqual(canCreateDownline('dgm', 'dgm'), false);
-  assert.strictEqual(canCreateDownline('dealer', 'retailer'), true);
-  assert.strictEqual(canCreateDownline('dealer', 'dealer'), false);
-  assert.strictEqual(canCreateDownline('retailer', 'retailer'), false);
-  assert.strictEqual(canCreateDownline('customer', 'retailer'), false);
-  assert.strictEqual(canCreateDownline('moderator', 'retailer'), false);
-  assert.strictEqual(canCreateDownline('admin', 'house'), true);
-});
-check('canTransfer: upper -> lower yes, same/lower -> no, moderator never', () => {
-  assert.strictEqual(canTransfer('house', 'dgm'), true);
-  assert.strictEqual(canTransfer('retailer', 'customer'), true);
-  assert.strictEqual(canTransfer('admin', 'house'), true);
-  assert.strictEqual(canTransfer('dealer', 'retailer'), true);
-  assert.strictEqual(canTransfer('retailer', 'retailer'), false);
-  assert.strictEqual(canTransfer('dealer', 'house'), false);
-  assert.strictEqual(canTransfer('customer', 'customer'), false);
-  assert.strictEqual(canTransfer('moderator', 'customer'), false);
-  assert.strictEqual(canTransfer('house', 'moderator'), false);
+check('default About text is set in both languages', () => {
+  assert.ok(DEFAULT_ABOUT_EN.length > 10 && DEFAULT_ABOUT_BN.length > 10);
 });
 
 async function integration() {
@@ -98,7 +111,7 @@ async function integration() {
   console.log('\nIntegration tests (live DB):');
   const { app, pool, initDb } = require('./server');
   // Clean slate for the TEST database only.
-  await pool.query('DROP TABLE IF EXISTS commission_log, transactions, withdrawals, orders, deposits, offers, sessions, settings, users, signup_payments, fund_entries, payout_entries, services, reseller_commissions CASCADE');
+  await pool.query('DROP TABLE IF EXISTS commission_log, transactions, withdrawals, orders, deposits, offers, sessions, settings, users, signup_payments, fund_entries, payout_entries, services, reseller_commissions, banners, helpline_messages, kyc_requests CASCADE');
   await initDb();
   const server = await new Promise((res) => { const s = app.listen(0, () => res(s)); });
   const base = 'http://127.0.0.1:' + server.address().port;
@@ -125,31 +138,94 @@ async function integration() {
     try { await fn(); passed++; console.log('  PASS', name); }
     catch (e) { failed++; console.log('  FAIL', name, '—', e.message); }
   }
+  async function userByPhone(phone) {
+    const users = await call('admin', '/api/admin/users');
+    const u = users.body.find((x) => x.phone === phone);
+    assert.ok(u, 'user not found: ' + phone);
+    return u;
+  }
 
   await icheck('health endpoint', async () => {
     const r = await call(null, '/api/health');
     assert.strictEqual(r.status, 200); assert.strictEqual(r.body.ok, true);
   });
-  await icheck('public offers seeded (16, incl. 3 drive/combo) + v1.1 rules + v1.2 services/notice', async () => {
+  await icheck('v1.6: public offers are the new 168-offer catalogue (150 list + 9 video/drive)', async () => {
     const r = await call(null, '/api/public');
     assert.strictEqual(r.status, 200);
-    assert.strictEqual(r.body.offers.length, 16);
-    const drive = r.body.offers.filter((o) => o.type === 'drive' || o.type === 'combo');
-    assert.strictEqual(drive.length, 3);
-    assert.ok(drive.some((o) => o.title === 'Drive Pack 5GB'));
-    assert.ok(drive.some((o) => o.title === 'Drive Combo 10GB + 200 Min'));
-    assert.ok(drive.some((o) => o.title === 'Drive Special 20GB'));
+    assert.strictEqual(r.body.offers.length, 168);
+    const byType = {};
+    for (const o of r.body.offers) byType[o.type] = (byType[o.type] || 0) + 1;
+    assert.deepStrictEqual(byType, { combo: 77, minute: 34, internet: 45, callrate: 3, drive: 9 });
+    // The old test offers are gone — every offer was replaced.
+    for (const old of ['10GB Weekly', '3GB Daily Pack', 'Unlimited', '2', 're', 'Drive Pack 5GB', 'Drive Combo 10GB + 200 Min', 'Drive Special 20GB']) {
+      assert.ok(!r.body.offers.some((o) => o.title === old), 'old offer still present: ' + old);
+    }
+    // Duplicates from the owner list are kept (150 rows total).
+    assert.strictEqual(r.body.offers.filter((o) => o.operator === 'Grameenphone' && o.title === '৩০০ মিনিট' && o.price === 238).length, 2);
+    assert.strictEqual(r.body.offers.filter((o) => o.operator === 'Airtel' && o.title === '৫০০/১৫' && o.price === 448).length, 2);
+    assert.strictEqual(r.body.offers.filter((o) => o.operator === 'Grameenphone' && o.title === '২০০ মিনিট' && o.price === 175).length, 2);
+    // Offer text is kept EXACTLY as written (no GB/minute interpretation).
+    assert.ok(r.body.offers.some((o) => o.title === '৫০/৫০০'));
+    assert.ok(r.body.offers.some((o) => o.title === '১৫ mbps'));
+    // All 150 list offers are 30-day validity.
+    for (const o of r.body.offers.filter((x) => ['combo', 'internet', 'drive'].includes(x.type))) {
+      assert.strictEqual(o.validity_days, 30, o.title + ' is not 30 days');
+    }
+  });
+  await icheck('v1.6: Drive has the 9 minute packs with correct operators', async () => {
+    const r = await call(null, '/api/public');
+    const drive = r.body.offers.filter((o) => o.type === 'drive');
+    assert.strictEqual(drive.length, 9);
+    const byKey = {};
+    for (const o of drive) byKey[o.title + '|' + o.price] = o.operator;
+    assert.strictEqual(byKey['100 MIN (GIFT)|86.45'], 'Banglalink');
+    assert.strictEqual(byKey['100 MIN (GIFT)|100.1'], 'Robi');
+    assert.strictEqual(byKey['150 MIN (GIFT)|130.13'], 'Grameenphone');
+    assert.strictEqual(byKey['200 MIN (GIFT)|145.6'], 'Banglalink');
+    assert.strictEqual(byKey['150 MIN|153.79'], 'Robi');
+    assert.strictEqual(byKey['180 MIN|153.79'], 'Banglalink');
+    assert.strictEqual(byKey['200 MIN (GIFT)|164.71'], 'Grameenphone');
+    assert.strictEqual(byKey['200 MIN (GIFT)|172.9'], 'Robi');
+    assert.strictEqual(byKey['300 MIN|172.9'], 'Banglalink');
+  });
+  await icheck('v1.6: Packages tabs — Voice minute packs + callRate per-second packs from the video', async () => {
+    const r = await call(null, '/api/public');
+    const byKey = {};
+    for (const o of r.body.offers.filter((x) => x.type === 'minute' || x.type === 'callrate')) byKey[o.title] = o;
+    assert.strictEqual(byKey['TK19 20MIN 24Hours'].operator, 'Robi');
+    assert.strictEqual(byKey['TK19 20MIN 24Hours'].price, 17.29);
+    assert.strictEqual(byKey['TK19 25Min 24Hours'].operator, 'Banglalink');
+    assert.strictEqual(byKey['TK21 30Min 7Day'].operator, 'Banglalink');
+    assert.strictEqual(byKey['29Tk 45Minute 1Day'].operator, 'Grameenphone');
+    assert.strictEqual(byKey['60 P/Minutes'].operator, 'Teletalk');
+    assert.strictEqual(byKey['29Tk 45Minute 3Day'].operator, 'Teletalk');
+    assert.strictEqual(byKey['TK24 1Paisa/Second 30Days'].operator, 'Banglalink');
+    assert.strictEqual(byKey['TK24 1Paisa/Second 30Days'].price, 21.84);
+    assert.strictEqual(byKey['34Tk 1Poisha/Second 2Days'].operator, 'Grameenphone');
+    assert.strictEqual(byKey['Tk34 1P/S 3Days'].operator, 'Banglalink');
+    assert.strictEqual(r.body.offers.filter((o) => o.type === 'callrate').length, 3);
+  });
+  await icheck('v1.6: public rules are OUR rules + level fees; no reseller commission, no flat signup fee', async () => {
+    const r = await call(null, '/api/public');
+    assert.strictEqual(r.body.version, '1.6.0');
     assert.strictEqual(r.body.rules.daily_commission, '1%');
-    assert.strictEqual(r.body.rules.signup_fee, 299);
-    assert.strictEqual(r.body.rules.instant_bonus, '1% on every approved deposit');
+    assert.strictEqual(r.body.rules.referral_bonus, 20);
     assert.strictEqual(r.body.rules.referral_bonus_to, 'referrer');
+    assert.strictEqual(r.body.rules.instant_bonus, '1% on every approved deposit');
+    assert.deepStrictEqual(r.body.rules.level_fees, { retailer: 199, dgm: 249, house: 299 });
+    assert.strictEqual(r.body.rules.min_withdraw, 500);
+    assert.strictEqual(r.body.rules.withdraw_charge, '5%');
+    assert.strictEqual(r.body.rules.signup_fee, undefined);
+    assert.strictEqual(r.body.rules.reseller_commission_per_1000, undefined);
     assert.strictEqual(r.body.contact_phone, '01833990407');
+    assert.strictEqual(r.body.payment_number, '01833990497');
     assert.strictEqual(r.body.services.length, 6);
     assert.ok(r.body.services.some((s) => s.key === 'recharge'));
     assert.ok(r.body.services.some((s) => s.key === 'bill'));
-    assert.ok(r.body.notice && r.body.notice.en.includes('Tk299'));
-    assert.ok(r.body.notice && r.body.notice.bn.includes('২৯৯'));
-    assert.strictEqual(r.body.heroNote, undefined);
+    assert.ok(r.body.notice && r.body.notice.en.includes('RETAILER Tk199'));
+    assert.deepStrictEqual(r.body.banners, []);
+    assert.ok(r.body.ticker && r.body.ticker.en.includes('1%'));
+    assert.ok(r.body.about && r.body.about.en.length > 10);
   });
   await icheck('admin seeded from ADMIN_PIN env (login works)', async () => {
     const r = await call('admin', '/api/login', { method: 'POST', body: JSON.stringify({ identifier: 'amilih933@gmail.com', pin: process.env.ADMIN_PIN || '1234' }) });
@@ -160,27 +236,34 @@ async function integration() {
     const r = await call(null, '/api/login', { method: 'POST', body: JSON.stringify({ identifier: 'amilih933@gmail.com', pin: '0000' }) });
     assert.strictEqual(r.status, 401);
   });
-  let refCode, aliceId, bobId;
-  await icheck('register without Tk299 fee TrxID rejected (400)', async () => {
+  let refCode, aliceId, bobId, danaId, eveId;
+  await icheck('register without level-fee TrxID rejected (400)', async () => {
     const r = await call(null, '/api/register', { method: 'POST', body: JSON.stringify({ name: 'Alice Test', phone: '01811111111', pin: '1111' }) });
     assert.strictEqual(r.status, 400);
   });
-  await icheck('customer registers with Tk299 fee -> pending, no login yet', async () => {
+  await icheck('register with an invalid level rejected (400)', async () => {
+    const r = await call(null, '/api/register', { method: 'POST', body: JSON.stringify({ name: 'Alice Test', phone: '01811111111', pin: '1111', level: 'customer', signup_method: 'bKash', signup_trxid: 'FEEALICE1' }) });
+    assert.strictEqual(r.status, 400);
+  });
+  await icheck('retailer registers with Tk199 level fee -> pending, no login yet', async () => {
     const r = await call(null, '/api/register', { method: 'POST', body: JSON.stringify({ name: 'Alice Test', phone: '01811111111', pin: '1111', signup_method: 'bKash', signup_trxid: 'FEEALICE1' }) });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     assert.strictEqual(r.body.pending, true);
+    assert.strictEqual(r.body.level, 'retailer');
+    assert.strictEqual(r.body.fee, 199);
     assert.strictEqual(r.body.user, undefined);
   });
   await icheck('pending account cannot log in (403)', async () => {
     const r = await call(null, '/api/login', { method: 'POST', body: JSON.stringify({ identifier: '01811111111', pin: '1111' }) });
     assert.strictEqual(r.status, 403);
   });
-  await icheck('admin sees pending account with Tk299 fee TrxID', async () => {
+  await icheck('admin sees pending account with Tk199 fee TrxID + RETAILER level', async () => {
     const list = await call('admin', '/api/admin/accounts?status=pending');
     assert.strictEqual(list.status, 200);
     assert.strictEqual(list.body.length, 1);
     assert.strictEqual(list.body[0].signup_trxid, 'FEEALICE1');
-    assert.strictEqual(Number(list.body[0].fee_amount), 299);
+    assert.strictEqual(Number(list.body[0].fee_amount), 199);
+    assert.strictEqual(list.body[0].role, 'retailer');
     aliceId = list.body[0].id;
   });
   await icheck('admin approves Alice; no referrer so no referral paid', async () => {
@@ -188,10 +271,10 @@ async function integration() {
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     assert.strictEqual(r.body.referral_paid, 0);
   });
-  await icheck('approved Alice can log in; her referral code is on her profile', async () => {
+  await icheck('approved Alice can log in as RETAILER; her referral code is on her profile', async () => {
     const r = await call('alice', '/api/login', { method: 'POST', body: JSON.stringify({ identifier: '01811111111', pin: '1111' }) });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-    assert.strictEqual(r.body.user.role, 'customer');
+    assert.strictEqual(r.body.user.role, 'retailer');
     assert.strictEqual(r.body.user.status, 'approved');
     refCode = r.body.user.referral_code;
     assert.ok(refCode && refCode.length === 6);
@@ -200,6 +283,7 @@ async function integration() {
     const r = await call(null, '/api/register', { method: 'POST', body: JSON.stringify({ name: 'Bob Test', phone: '01822222222', pin: '2222', ref: refCode, signup_method: 'Nagad', signup_trxid: 'FEEBOB123' }) });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     assert.strictEqual(r.body.pending, true);
+    assert.strictEqual(r.body.fee, 199);
     const list = await call('admin', '/api/admin/accounts?status=pending');
     bobId = list.body.find((a) => a.phone === '01822222222').id;
     assert.ok(bobId);
@@ -233,7 +317,7 @@ async function integration() {
     assert.strictEqual(r.status, 400);
   });
   let depId;
-  await icheck('customer submits Tk1000 deposit with TrxID', async () => {
+  await icheck('retailer submits Tk1000 deposit with TrxID', async () => {
     const r = await call('alice', '/api/deposits', { method: 'POST', body: JSON.stringify({ method: 'bKash', amount: 1000, trxid: 'TESTTX1000' }) });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     depId = r.body.id;
@@ -252,20 +336,21 @@ async function integration() {
     const w = await call('alice', '/api/wallet');
     assert.strictEqual(Number(w.body.balance), 1040.1);
   });
-  await icheck('customer orders 10GB Weekly (Tk149) — deducted at order, goes to separate fund', async () => {
+  await icheck('retailer orders GP 200-minute pack (Tk175) — deducted at order, goes to separate fund', async () => {
     const pub = await call(null, '/api/public');
-    const offer = pub.body.offers.find((o) => o.title === '10GB Weekly');
+    const offer = pub.body.offers.find((o) => o.operator === 'Grameenphone' && o.title === '২০০ মিনিট' && o.price === 175);
+    assert.ok(offer, 'test offer GP 200 min Tk175 missing');
     const r = await call('alice', '/api/orders', { method: 'POST', body: JSON.stringify({ offer_id: offer.id, operator: 'Grameenphone', target_number: '01811111111' }) });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     const w = await call('alice', '/api/wallet');
-    assert.strictEqual(Math.round(Number(w.body.balance) * 100) / 100, 891.1);
+    assert.strictEqual(Math.round(Number(w.body.balance) * 100) / 100, 865.1);
     const fund = await call('admin', '/api/admin/fund');
-    assert.strictEqual(Number(fund.body.total), 149);
+    assert.strictEqual(Number(fund.body.total), 175);
     assert.strictEqual(fund.body.entries.length, 1);
   });
   await icheck('order with insufficient balance rejected (402)', async () => {
     const pub = await call(null, '/api/public');
-    const offer = pub.body.offers.find((o) => o.title === 'Unlimited');
+    const offer = pub.body.offers.find((o) => o.operator === 'Grameenphone' && o.title === '২০০ মিনিট' && o.price === 175);
     const r = await call('bob', '/api/orders', { method: 'POST', body: JSON.stringify({ offer_id: offer.id, operator: 'Robi', target_number: '01822222222' }) });
     assert.strictEqual(r.status, 402);
   });
@@ -298,44 +383,48 @@ async function integration() {
     assert.strictEqual(Number(after.body.balance), Math.round((Number(before.body.balance) + 500) * 100) / 100);
   });
   await icheck('daily commission: 1% credited once per day, never twice', async () => {
-    // Alice balance is 891.10 after the flows above (20 of it is exempt
+    // Alice balance is 865.10 after the flows above (20 of it is exempt
     // referral bonus). Force a fresh day by deleting today's log row,
-    // then a wallet load accrues 1% of the commissionable base 871.10.
+    // then a wallet load accrues 1% of the commissionable base 845.10.
     await pool.query("DELETE FROM commission_log WHERE user_id = (SELECT id FROM users WHERE phone='01811111111')");
     const first = await call('alice', '/api/wallet');
-    assert.strictEqual(Number(first.body.balance), 899.81);
+    assert.strictEqual(Number(first.body.balance), 873.55);
     // Second call same day: no double credit.
     const again = await call('alice', '/api/wallet');
-    assert.strictEqual(Number(again.body.balance), 899.81);
+    assert.strictEqual(Number(again.body.balance), 873.55);
   });
-  await icheck('separate fund still holds Tk149 after order completed', async () => {
+  await icheck('separate fund still holds Tk175 after order completed', async () => {
     const fund = await call('admin', '/api/admin/fund');
-    assert.strictEqual(Number(fund.body.total), 149);
-    assert.strictEqual(Number(fund.body.fund_in_total), 149);
+    assert.strictEqual(Number(fund.body.total), 175);
+    assert.strictEqual(Number(fund.body.fund_in_total), 175);
   });
   await icheck('v1.2: admin cannot buy an offer (403)', async () => {
     const pub = await call(null, '/api/public');
-    const offer = pub.body.offers.find((o) => o.title === '3GB Daily Pack');
+    const offer = pub.body.offers.find((o) => o.operator === 'Grameenphone' && o.title === '২০০ মিনিট' && o.price === 175);
     const r = await call('admin', '/api/orders', { method: 'POST', body: JSON.stringify({ offer_id: offer.id, operator: 'Grameenphone', target_number: '01811111111' }) });
     assert.strictEqual(r.status, 403, JSON.stringify(r.body));
   });
   await icheck('v1.2: custom recharge Tk100 — deducted, Fund IN +100, Fund OUT unchanged until complete', async () => {
     const before = await call('admin', '/api/admin/fund');
-    assert.strictEqual(Number(before.body.fund_out_total), 149); // 10GB completion already paid out
+    assert.strictEqual(Number(before.body.fund_out_total), 175); // 200-min completion already paid out
     const r = await call('alice', '/api/orders/custom', { method: 'POST', body: JSON.stringify({ operator: 'Robi', target_number: '01899999999', amount: 100 }) });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     const w = await call('alice', '/api/wallet');
-    assert.strictEqual(Math.round(Number(w.body.balance) * 100) / 100, 799.81);
+    assert.strictEqual(Math.round(Number(w.body.balance) * 100) / 100, 773.55);
     const fund = await call('admin', '/api/admin/fund');
-    assert.strictEqual(Number(fund.body.fund_in_total), 249);
-    assert.strictEqual(Number(fund.body.fund_out_total), 149);
+    assert.strictEqual(Number(fund.body.fund_in_total), 275);
+    assert.strictEqual(Number(fund.body.fund_out_total), 175);
     const list = await call('admin', '/api/admin/orders?status=pending');
     const mine = list.body.find((o) => o.id === r.body.id);
     assert.strictEqual(mine.order_kind, 'custom_recharge');
     const done = await call('admin', '/api/admin/orders/' + r.body.id + '/complete', { method: 'POST' });
     assert.strictEqual(done.status, 200);
     const after = await call('admin', '/api/admin/fund');
-    assert.strictEqual(Number(after.body.fund_out_total), 249); // completion pays out Tk100
+    assert.strictEqual(Number(after.body.fund_out_total), 275); // completion pays out Tk100
+  });
+  await icheck('v1.2: custom recharge below Tk20 rejected (400)', async () => {
+    const r = await call('alice', '/api/orders/custom', { method: 'POST', body: JSON.stringify({ operator: 'Robi', target_number: '01899999999', amount: 10 }) });
+    assert.strictEqual(r.status, 400);
   });
   await icheck('v1.2: bill payment — prepaid, month, account number, photo; Fund IN +120, complete pays Fund OUT', async () => {
     const dep = await call('bob', '/api/deposits', { method: 'POST', body: JSON.stringify({ method: 'bKash', amount: 500, trxid: 'TESTBILL500' }) });
@@ -357,11 +446,11 @@ async function integration() {
     assert.strictEqual(one.body.account_number, '1234567890');
     assert.ok(one.body.bill_photo && one.body.bill_photo.startsWith('data:image/png;base64,'));
     const fund = await call('admin', '/api/admin/fund');
-    assert.strictEqual(Number(fund.body.fund_in_total), 369);
+    assert.strictEqual(Number(fund.body.fund_in_total), 395);
     const done = await call('admin', '/api/admin/orders/' + r.body.id + '/complete', { method: 'POST' });
     assert.strictEqual(done.status, 200);
     const after = await call('admin', '/api/admin/fund');
-    assert.strictEqual(Number(after.body.fund_out_total), 369);
+    assert.strictEqual(Number(after.body.fund_out_total), 395);
   });
   await icheck('v1.2: bill payment rejects bad type/month/account (400)', async () => {
     const r1 = await call('bob', '/api/orders/bill', { method: 'POST', body: JSON.stringify({ bill_type: 'x', bill_month: '2026-12', account_number: '1234567890', amount: 50 }) });
@@ -371,15 +460,16 @@ async function integration() {
     const r3 = await call('bob', '/api/orders/bill', { method: 'POST', body: JSON.stringify({ bill_type: 'postpaid', bill_month: '2026-12', account_number: 'ab', amount: 50 }) });
     assert.strictEqual(r3.status, 400);
   });
-  await icheck('v1.2: admin overview shows single admin wallet + both funds', async () => {
+  await icheck('v1.2: admin overview shows single admin wallet + both funds, no reseller total', async () => {
     const ov = await call('admin', '/api/admin/overview');
     assert.strictEqual(ov.status, 200);
     // In this test DB the admin never received money, so the single admin
     // wallet is Tk0 — the field must exist and be a number.
     assert.ok(Number.isFinite(Number(ov.body.admin_balance)));
     assert.strictEqual(Number(ov.body.admin_balance), 0);
-    assert.strictEqual(Number(ov.body.fund_in_total), 369);
-    assert.strictEqual(Number(ov.body.fund_out_total), 369);
+    assert.strictEqual(Number(ov.body.fund_in_total), 395);
+    assert.strictEqual(Number(ov.body.fund_out_total), 395);
+    assert.strictEqual(ov.body.reseller_commissions_total, undefined);
   });
   await icheck('v1.2: admin can add/delete a service; public list updates', async () => {
     const add = await call('admin', '/api/admin/services', { method: 'POST', body: JSON.stringify({ service_key: 'testsvc', title: 'Test Service', title_bn: 'টেস্ট সার্ভিস', description: 'test only', details: 'test' }) });
@@ -392,7 +482,7 @@ async function integration() {
     const pub2 = await call(null, '/api/public');
     assert.strictEqual(pub2.body.services.length, 6);
   });
-  await icheck('v1.2: customer cannot manage services (403)', async () => {
+  await icheck('v1.2: retailer cannot manage services (403)', async () => {
     const r = await call('bob', '/api/admin/services', { method: 'POST', body: JSON.stringify({ service_key: 'badsvc', title: 'Bad' }) });
     assert.strictEqual(r.status, 403);
   });
@@ -418,14 +508,13 @@ async function integration() {
     const r = await callRaw('admin', '/api/admin/reports/sales.pdf');
     assert.strictEqual(r.status, 400);
   });
-  await icheck('PDF reports: customer cannot download (403)', async () => {
+  await icheck('PDF reports: retailer cannot download (403)', async () => {
     const month = dhakaDate().slice(0, 7);
     const r = await callRaw('bob', '/api/admin/reports/sales.pdf?month=' + month);
     assert.strictEqual(r.status, 403);
   });
   await icheck('admin promotes Alice to moderator', async () => {
-    const users = await call('admin', '/api/admin/users');
-    const alice = users.body.find((u) => u.phone === '01811111111');
+    const alice = await userByPhone('01811111111');
     const r = await call('admin', '/api/admin/users/' + alice.id + '/role', { method: 'POST', body: JSON.stringify({ role: 'moderator' }) });
     assert.strictEqual(r.status, 200);
   });
@@ -449,12 +538,12 @@ async function integration() {
   });
   await icheck('v1.2: moderator CANNOT buy an offer (403)', async () => {
     const pub = await call(null, '/api/public');
-    const offer = pub.body.offers.find((o) => o.title === '3GB Daily Pack');
+    const offer = pub.body.offers.find((o) => o.operator === 'Grameenphone' && o.title === '২০০ মিনিট' && o.price === 175);
     const r = await call('alice', '/api/orders', { method: 'POST', body: JSON.stringify({ offer_id: offer.id, operator: 'Grameenphone', target_number: '01811111111' }) });
     assert.strictEqual(r.status, 403, JSON.stringify(r.body));
   });
-  await icheck('v1.2: admin CAN add and delete an offer', async () => {
-    const offer = await call('admin', '/api/admin/offers', { method: 'POST', body: JSON.stringify({ operator: 'Robi', type: 'drive', title: 'Test Drive', price: 99, validity_days: 3, details: 'test' }) });
+  await icheck('v1.2: admin CAN add and delete an offer (decimal price works)', async () => {
+    const offer = await call('admin', '/api/admin/offers', { method: 'POST', body: JSON.stringify({ operator: 'Robi', type: 'drive', title: 'Test Drive', price: 99.5, validity_days: 3, details: 'test' }) });
     assert.strictEqual(offer.status, 200, JSON.stringify(offer.body));
     const del = await call('admin', '/api/admin/offers/' + offer.body.id, { method: 'DELETE' });
     assert.strictEqual(del.status, 200);
@@ -464,14 +553,12 @@ async function integration() {
     assert.strictEqual(r.status, 403);
   });
   await icheck('moderator CANNOT adjust balances (403)', async () => {
-    const users = await call('admin', '/api/admin/users');
-    const bob = users.body.find((u) => u.phone === '01822222222');
+    const bob = await userByPhone('01822222222');
     const r = await call('alice', '/api/admin/users/' + bob.id + '/balance', { method: 'POST', body: JSON.stringify({ amount: 100, note: 'test' }) });
     assert.strictEqual(r.status, 403);
   });
   await icheck('moderator CANNOT change user roles (403)', async () => {
-    const users = await call('admin', '/api/admin/users');
-    const bob = users.body.find((u) => u.phone === '01822222222');
+    const bob = await userByPhone('01822222222');
     const r = await call('alice', '/api/admin/users/' + bob.id + '/role', { method: 'POST', body: JSON.stringify({ role: 'moderator' }) });
     assert.strictEqual(r.status, 403);
   });
@@ -481,7 +568,7 @@ async function integration() {
     const s = await call('admin', '/api/admin/settings');
     assert.strictEqual(s.body.payment_number, '01833990497');
   });
-  await icheck('customer cannot reach admin overview (403)', async () => {
+  await icheck('retailer cannot reach admin overview (403)', async () => {
     const r = await call('bob', '/api/admin/overview');
     assert.strictEqual(r.status, 403);
   });
@@ -490,8 +577,7 @@ async function integration() {
     assert.strictEqual(r.status, 401);
   });
   await icheck('moderator CANNOT delete a user (403)', async () => {
-    const users = await call('admin', '/api/admin/users');
-    const bob = users.body.find((u) => u.phone === '01822222222');
+    const bob = await userByPhone('01822222222');
     const r = await call('alice', '/api/admin/users/' + bob.id, { method: 'DELETE' });
     assert.strictEqual(r.status, 403);
   });
@@ -515,10 +601,10 @@ async function integration() {
   });
   // ---- v1.2.1 bug fixes ----
   // End-of-suite state: Bob balance Tk592.05 (500 deposit + 5 instant +
-  // 5.05 commission - 120 bill + 200 deposit + 2 instant), Fund IN/OUT 369.
-  await icheck('v1.2.1: customer can order an offer to their OWN number', async () => {
+  // 5.05 commission - 120 bill + 200 deposit + 2 instant), Fund IN/OUT 395.
+  await icheck('v1.2.1: retailer can order an offer to their OWN number', async () => {
     const pub = await call(null, '/api/public');
-    const offer = pub.body.offers.find((o) => o.title === '3GB Daily Pack');
+    const offer = pub.body.offers.find((o) => o.operator === 'Grameenphone' && o.title === '২০০ মিনিট' && o.price === 175);
     const r = await call('bob', '/api/orders', { method: 'POST', body: JSON.stringify({ offer_id: offer.id, operator: 'Grameenphone', target_number: '01822222222' }) });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     const mine = await call('bob', '/api/orders');
@@ -526,17 +612,17 @@ async function integration() {
     assert.strictEqual(o.target_number, '01822222222');
     assert.strictEqual(o.status, 'pending');
     const w = await call('bob', '/api/wallet');
-    assert.strictEqual(Number(w.body.balance), 543.05); // 592.05 - 49
+    assert.strictEqual(Number(w.body.balance), 417.05); // 592.05 - 175
     const fund = await call('admin', '/api/admin/fund');
-    assert.strictEqual(Number(fund.body.fund_in_total), 418); // 369 + 49
+    assert.strictEqual(Number(fund.body.fund_in_total), 570); // 395 + 175
   });
-  await icheck('v1.2.1: custom recharge to OWN number works too', async () => {
+  await icheck('v1.2.1: custom recharge to OWN number works too (min Tk20)', async () => {
     const r = await call('bob', '/api/orders/custom', { method: 'POST', body: JSON.stringify({ operator: 'Robi', target_number: '01822222222', amount: 20 }) });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     const w = await call('bob', '/api/wallet');
-    assert.strictEqual(Number(w.body.balance), 523.05); // 543.05 - 20
+    assert.strictEqual(Number(w.body.balance), 397.05); // 417.05 - 20
     const fund = await call('admin', '/api/admin/fund');
-    assert.strictEqual(Number(fund.body.fund_in_total), 438); // 418 + 20
+    assert.strictEqual(Number(fund.body.fund_in_total), 590); // 570 + 20
   });
   await icheck('v1.2.1: session survives a "reload" — the stored login cookie still authenticates', async () => {
     // The harness re-sends the cookie stored at login on every call,
@@ -547,7 +633,7 @@ async function integration() {
     assert.strictEqual(me.body.user.phone, '01822222222');
     const fund = await call('admin', '/api/admin/fund');
     assert.strictEqual(fund.status, 200);
-    assert.strictEqual(Number(fund.body.fund_in_total), 438);
+    assert.strictEqual(Number(fund.body.fund_in_total), 590);
   });
   await icheck('v1.2.1: home page has no "automatic telecom API" line (top or footer)', async () => {
     const home = await callRaw(null, '/');
@@ -587,7 +673,7 @@ async function integration() {
     assert.strictEqual(r.status, 200);
     assert.ok(r.contentType.includes('javascript'), r.contentType);
     const js = r.buf.toString();
-    assert.ok(js.includes('digital-recharge-v1.5.0'), 'versioned cache name missing');
+    assert.ok(js.includes('digital-recharge-v1.6.0'), 'versioned cache name missing');
     assert.ok(js.includes("startsWith('/api/')"), 'API bypass missing');
     assert.ok(js.includes("'/index.html'"), 'offline shell fallback missing');
   });
@@ -611,23 +697,23 @@ async function integration() {
     assert.ok(js.includes('appinstalled'), 'appinstalled handler missing');
     assert.ok(js.includes('display-mode: standalone'), 'standalone check missing');
   });
-  await icheck('v1.3: drive-seed migration adds missing offers BY TITLE (no duplicates)', async () => {
-    // Simulate the live v1.2.1 state: one stray drive offer exists and one
-    // seeded drive offer is missing. Re-running initDb must restore the
-    // missing one and must NOT duplicate any existing title.
-    await pool.query("DELETE FROM offers WHERE title = 'Drive Special 20GB'");
-    await pool.query("INSERT INTO offers (operator, type, title, description, price, validity_days, details) VALUES ('All','drive','2','stray drive offer',3,1,'3GB, 24h')");
+  await icheck('v1.6: offer migration is idempotent — re-running initDb keeps 168 offers, no duplicates; admin-added offers survive', async () => {
     await initDb();
-    const rows = await pool.query("SELECT title, COUNT(*) AS c FROM offers WHERE type IN ('drive','combo') GROUP BY title ORDER BY title");
-    const byTitle = Object.fromEntries(rows.rows.map((r) => [r.title, Number(r.c)]));
-    assert.strictEqual(byTitle['Drive Pack 5GB'], 1, 'Drive Pack 5GB duplicated or missing');
-    assert.strictEqual(byTitle['Drive Combo 10GB + 200 Min'], 1, 'Drive Combo duplicated or missing');
-    assert.strictEqual(byTitle['Drive Special 20GB'], 1, 'Drive Special 20GB was not restored');
-    assert.strictEqual(byTitle['2'], 1, 'stray drive offer changed');
-    const pub = await call(null, '/api/public');
-    assert.strictEqual(pub.body.offers.filter((o) => o.type === 'drive' || o.type === 'combo').length, 4);
-    // Clean up the stray offer so the suite ends on the seeded state.
-    await pool.query("DELETE FROM offers WHERE title = '2'");
+    let rows = await pool.query('SELECT COUNT(*) AS c FROM offers');
+    assert.strictEqual(Number(rows.rows[0].c), 168);
+    const dup = await pool.query('SELECT title, operator, price, COUNT(*) AS c FROM offers GROUP BY title, operator, price HAVING COUNT(*) > 2');
+    assert.strictEqual(dup.rows.length, 0, 'unexpected triplicate offers: ' + JSON.stringify(dup.rows));
+    const add = await call('admin', '/api/admin/offers', { method: 'POST', body: JSON.stringify({ operator: 'Robi', type: 'drive', title: 'Test Survives', price: 10.5, validity_days: 30, details: 'migration test' }) });
+    assert.strictEqual(add.status, 200, JSON.stringify(add.body));
+    await initDb();
+    rows = await pool.query('SELECT COUNT(*) AS c FROM offers');
+    assert.strictEqual(Number(rows.rows[0].c), 169, 'admin-added offer was wiped by re-init');
+    const del = await call('admin', '/api/admin/offers/' + add.body.id, { method: 'DELETE' });
+    assert.strictEqual(del.status, 200);
+    rows = await pool.query('SELECT COUNT(*) AS c FROM offers');
+    assert.strictEqual(Number(rows.rows[0].c), 168);
+    const flag = await pool.query("SELECT value FROM settings WHERE key = 'offers_v160_seeded'");
+    assert.strictEqual(flag.rows[0].value, '1');
   });
 
   // ---- v1.4 Top Service design + Digital Recharge rename ----
@@ -732,7 +818,7 @@ async function integration() {
     const about = js.slice(js.indexOf('function openAbout'), js.indexOf('function showForgotPin'));
     assert.ok(about.includes("t('rulesTitle')"), 'About page missing How-it-works heading');
     assert.ok(about.includes('PUB.notice'), 'About page missing the admin-editable notice');
-    assert.ok(about.includes('version 1.5.0'), 'About page version not bumped to 1.5.0');
+    assert.ok(about.includes('version 1.6.0'), 'About page version not bumped to 1.6.0');
   });
 
   // ---- v1.4.2 green 3D colour theme (user-approved preview) ----
@@ -776,90 +862,94 @@ async function integration() {
     assert.ok(!js.includes('₹'), 'rupee sign from preview leaked into the app');
   });
 
-  // ---- v1.5 reseller levels + operator logo on drive offers ----
-  // Suite-end state: Alice = moderator, balance 799.81; Bob = customer,
-  // balance 523.05; Carol deleted; reseller_commissions empty.
-  async function v15User(phone) {
-    const users = await call('admin', '/api/admin/users');
-    const u = users.body.find((x) => x.phone === phone);
-    assert.ok(u, 'user not found: ' + phone);
-    return u;
-  }
-  await icheck('v1.5: commission rates default 28/30/33/36 (public rules + admin settings)', async () => {
-    const pub = await call(null, '/api/public');
-    assert.deepStrictEqual(pub.body.rules.reseller_commission_per_1000, { retailer: 28, dealer: 30, dgm: 33, house: 36 });
-    const s = await call('admin', '/api/admin/settings');
-    assert.deepStrictEqual(s.body.commission_rates, { retailer: 28, dealer: 30, dgm: 33, house: 36 });
-  });
-  await icheck('v1.5: admin can edit commission rates; out-of-range rejected', async () => {
-    const bad = await call('admin', '/api/admin/settings', { method: 'PUT', body: JSON.stringify({ commission_rates: { retailer: 25, dealer: 31, dgm: 34, house: 1001 } }) });
-    assert.strictEqual(bad.status, 400);
-    const ok = await call('admin', '/api/admin/settings', { method: 'PUT', body: JSON.stringify({ commission_rates: { retailer: 25, dealer: 31, dgm: 34, house: 37 } }) });
-    assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
-    const s = await call('admin', '/api/admin/settings');
-    assert.deepStrictEqual(s.body.commission_rates, { retailer: 25, dealer: 31, dgm: 34, house: 37 });
-    const back = await call('admin', '/api/admin/settings', { method: 'PUT', body: JSON.stringify({ commission_rates: { retailer: 28, dealer: 30, dgm: 33, house: 36 } }) });
-    assert.strictEqual(back.status, 200);
-  });
-  await icheck('v1.5: admin promotes Bob to retailer — takes effect immediately, no re-login', async () => {
-    const bob = await v15User('01822222222');
-    const r = await call('admin', '/api/admin/users/' + bob.id + '/role', { method: 'POST', body: JSON.stringify({ role: 'retailer' }) });
-    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  // ---- v1.6 levels + downline + NO reseller commission ----
+  // Suite-end state: Alice = moderator, balance 773.55; Bob = retailer,
+  // balance 397.05; Fund IN 590, Fund OUT 395.
+  await icheck('v1.6: admin promotes Bob retailer->DGM and back — immediate, no re-login', async () => {
+    const bob = await userByPhone('01822222222');
+    const up = await call('admin', '/api/admin/users/' + bob.id + '/role', { method: 'POST', body: JSON.stringify({ role: 'dgm' }) });
+    assert.strictEqual(up.status, 200, JSON.stringify(up.body));
     const me = await call('bob', '/api/me'); // same session cookie, no fresh login
     assert.strictEqual(me.status, 200);
-    assert.strictEqual(me.body.user.role, 'retailer');
+    assert.strictEqual(me.body.user.role, 'dgm');
+    const down = await call('admin', '/api/admin/users/' + bob.id + '/role', { method: 'POST', body: JSON.stringify({ role: 'retailer' }) });
+    assert.strictEqual(down.status, 200);
+    const me2 = await call('bob', '/api/me');
+    assert.strictEqual(me2.body.user.role, 'retailer');
   });
-  await icheck('v1.5: moderator cannot set levels (403); admin role cannot be granted (400)', async () => {
-    const bob = await v15User('01822222222');
-    const r = await call('alice', '/api/admin/users/' + bob.id + '/role', { method: 'POST', body: JSON.stringify({ role: 'dealer' }) });
+  await icheck('v1.6: moderator cannot set levels (403); admin/customer/dealer roles rejected (400)', async () => {
+    const bob = await userByPhone('01822222222');
+    const r = await call('alice', '/api/admin/users/' + bob.id + '/role', { method: 'POST', body: JSON.stringify({ role: 'dgm' }) });
     assert.strictEqual(r.status, 403);
-    const bad = await call('admin', '/api/admin/users/' + bob.id + '/role', { method: 'POST', body: JSON.stringify({ role: 'admin' }) });
-    assert.strictEqual(bad.status, 400);
+    for (const bad of ['admin', 'customer', 'dealer']) {
+      const b = await call('admin', '/api/admin/users/' + bob.id + '/role', { method: 'POST', body: JSON.stringify({ role: bad }) });
+      assert.strictEqual(b.status, 400, 'role ' + bad + ' was not rejected');
+    }
   });
-  await icheck('v1.5: admin promotes Alice (moderator) to dealer — immediate', async () => {
-    const alice = await v15User('01811111111');
-    const r = await call('admin', '/api/admin/users/' + alice.id + '/role', { method: 'POST', body: JSON.stringify({ role: 'dealer' }) });
+  await icheck('v1.6: admin promotes Alice (moderator) to DGM — immediate', async () => {
+    const alice = await userByPhone('01811111111');
+    const r = await call('admin', '/api/admin/users/' + alice.id + '/role', { method: 'POST', body: JSON.stringify({ role: 'dgm' }) });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     const me = await call('alice', '/api/me');
-    assert.strictEqual(me.body.user.role, 'dealer');
+    assert.strictEqual(me.body.user.role, 'dgm');
   });
-  await icheck('v1.5: retailer Bob cannot create a downline account (403 — Retailer creates none)', async () => {
-    const r = await call('bob', '/api/downline', { method: 'POST', body: JSON.stringify({ name: 'Eve Test', phone: '01855555555', pin: '5555', level: 'retailer' }) });
+  await icheck('v1.6: retailer Bob cannot create a downline account (403 — Retailer creates none)', async () => {
+    const r = await call('bob', '/api/downline', { method: 'POST', body: JSON.stringify({ name: 'Eve Test', phone: '01855555555', pin: '5555', level: 'retailer', method: 'bKash', trxid: 'FEEDL0001' }) });
     assert.strictEqual(r.status, 403);
   });
-  let danaId; // aliceId / bobId were declared at the top of integration()
-  await icheck('v1.5: dealer Alice creates a Retailer downline (Dana) — active at once, no Tk299 fee', async () => {
-    const r = await call('alice', '/api/downline', { method: 'POST', body: JSON.stringify({ name: 'Dana Test', phone: '01844444444', pin: '4444', level: 'retailer' }) });
+  await icheck('v1.6: DGM Alice creates a Retailer downline (Dana) — fee + admin approval required, NOT active at once', async () => {
+    const r = await call('alice', '/api/downline', { method: 'POST', body: JSON.stringify({ name: 'Dana Test', phone: '01844444444', pin: '4444', level: 'retailer', method: 'bKash', trxid: 'FEEEDANA1' }) });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
     assert.strictEqual(r.body.role, 'retailer');
+    assert.strictEqual(r.body.fee, 199);
+    assert.strictEqual(r.body.pending, true);
     danaId = r.body.id;
     const login = await call('dana', '/api/login', { method: 'POST', body: JSON.stringify({ identifier: '01844444444', pin: '4444' }) });
-    assert.strictEqual(login.status, 200, JSON.stringify(login.body));
-    assert.strictEqual(login.body.user.role, 'retailer');
-    assert.strictEqual(login.body.user.status, 'approved');
+    assert.strictEqual(login.status, 403, 'pending downline account could log in');
+    const list = await call('admin', '/api/admin/accounts?status=pending');
+    const dana = list.body.find((a) => a.phone === '01844444444');
+    assert.ok(dana, 'Dana not in pending accounts');
+    assert.strictEqual(Number(dana.fee_amount), 199);
+    const ok = await call('admin', '/api/admin/accounts/' + dana.id + '/approve', { method: 'POST' });
+    assert.strictEqual(ok.status, 200);
+    // Dana was created by Alice (referred_by = Alice), so approving her
+    // pays Alice the Tk20 referral bonus — Alice's balance is now
+    // 773.55 + 20 = 793.55.
+    assert.strictEqual(ok.body.referral_paid, 20);
+    assert.strictEqual(Number((await userByPhone('01811111111')).balance), 793.55);
+    const login2 = await call('dana', '/api/login', { method: 'POST', body: JSON.stringify({ identifier: '01844444444', pin: '4444' }) });
+    assert.strictEqual(login2.status, 200, JSON.stringify(login2.body));
+    assert.strictEqual(login2.body.user.role, 'retailer');
+    assert.strictEqual(login2.body.user.status, 'approved');
     const mine = await call('alice', '/api/downline');
     assert.strictEqual(mine.status, 200);
     assert.ok(mine.body.some((u) => u.phone === '01844444444' && u.role === 'retailer'), 'Dana not in Alice downline list');
     const refs = await call('alice', '/api/referral');
     assert.ok(refs.body.referrals.some((u) => u.phone === '01844444444'), 'Dana not in Alice referrals');
-    aliceId = (await v15User('01811111111')).id;
-    bobId = (await v15User('01822222222')).id;
+    aliceId = (await userByPhone('01811111111')).id;
+    bobId = (await userByPhone('01822222222')).id;
   });
-  await icheck('v1.5: dealer Alice cannot create DGM or House (403 — must be below her level)', async () => {
-    const r1 = await call('alice', '/api/downline', { method: 'POST', body: JSON.stringify({ name: 'High Test', phone: '01866666666', pin: '6666', level: 'dgm' }) });
+  await icheck('v1.6: DGM Alice cannot create DGM or House (403 — must be below her level)', async () => {
+    const r1 = await call('alice', '/api/downline', { method: 'POST', body: JSON.stringify({ name: 'High Test', phone: '01866666666', pin: '6666', level: 'dgm', method: 'bKash', trxid: 'FEEDL0002' }) });
     assert.strictEqual(r1.status, 403);
-    const r2 = await call('alice', '/api/downline', { method: 'POST', body: JSON.stringify({ name: 'High Test', phone: '01877777777', pin: '7777', level: 'house' }) });
+    const r2 = await call('alice', '/api/downline', { method: 'POST', body: JSON.stringify({ name: 'High Test', phone: '01877777777', pin: '7777', level: 'house', method: 'bKash', trxid: 'FEEDL0003' }) });
     assert.strictEqual(r2.status, 403);
   });
-  await icheck('v1.5: dealer Alice CAN buy an offer (resellers are buyers, staff are not)', async () => {
-    assert.strictEqual(Number((await v15User('01811111111')).balance), 799.81);
+  await icheck('v1.6: downline creation without fee TrxID rejected (400); duplicate fee TrxID rejected (409)', async () => {
+    const r1 = await call('alice', '/api/downline', { method: 'POST', body: JSON.stringify({ name: 'No Fee', phone: '01866666666', pin: '6666', level: 'retailer', method: 'bKash' }) });
+    assert.strictEqual(r1.status, 400);
+    const r2 = await call('alice', '/api/downline', { method: 'POST', body: JSON.stringify({ name: 'Dup Fee', phone: '01866666666', pin: '6666', level: 'retailer', method: 'bKash', trxid: 'FEEEDANA1' }) });
+    assert.strictEqual(r2.status, 409);
+  });
+  await icheck('v1.6: DGM Alice CAN buy an offer (resellers are buyers, staff are not)', async () => {
+    assert.strictEqual(Number((await userByPhone('01811111111')).balance), 793.55);
     const pub = await call(null, '/api/public');
-    const offer = pub.body.offers.find((o) => o.title === '3GB Daily Pack');
+    const offer = pub.body.offers.find((o) => o.operator === 'Grameenphone' && o.title === '২০০ মিনিট' && o.price === 175);
     const r = await call('alice', '/api/orders', { method: 'POST', body: JSON.stringify({ offer_id: offer.id, operator: 'Grameenphone', target_number: '01811111111' }) });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-    assert.strictEqual(Number((await v15User('01811111111')).balance), 750.81); // 799.81 - 49
+    assert.strictEqual(Number((await userByPhone('01811111111')).balance), 618.55); // 793.55 - 175
   });
-  await icheck('v1.5: downline Dana buys — dealer Alice earns 30/1000 (Tk1.47 on Tk49), Bob earns nothing', async () => {
+  await icheck('v1.6: downline Dana buys — NO reseller commission to Alice; the endpoint is gone', async () => {
     const dep = await call('dana', '/api/deposits', { method: 'POST', body: JSON.stringify({ method: 'bKash', amount: 1000, trxid: 'TESTDANA1000' }) });
     assert.strictEqual(dep.status, 200);
     const ok = await call('admin', '/api/admin/deposits/' + dep.body.id + '/approve', { method: 'POST' });
@@ -867,94 +957,377 @@ async function integration() {
     const w0 = await call('dana', '/api/wallet');
     assert.strictEqual(Number(w0.body.balance), 1020.1); // 1000 + 10 instant 1% + 10.10 daily 1%
     const pub = await call(null, '/api/public');
-    const offer = pub.body.offers.find((o) => o.title === '3GB Daily Pack');
+    const offer = pub.body.offers.find((o) => o.operator === 'Grameenphone' && o.title === '২০০ মিনিট' && o.price === 175);
     const r = await call('dana', '/api/orders', { method: 'POST', body: JSON.stringify({ offer_id: offer.id, operator: 'Grameenphone', target_number: '01844444444' }) });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-    assert.strictEqual(Number((await v15User('01844444444')).balance), 971.1); // 1020.10 - 49
-    assert.strictEqual(Number((await v15User('01811111111')).balance), 752.28); // 750.81 + 1.47 dealer commission
-    assert.strictEqual(Number((await v15User('01822222222')).balance), 523.05); // Bob not in Dana's chain
+    assert.strictEqual(Number((await userByPhone('01844444444')).balance), 845.1); // 1020.10 - 175
+    assert.strictEqual(Number((await userByPhone('01811111111')).balance), 618.55); // Alice earns NOTHING
+    assert.strictEqual(Number((await userByPhone('01822222222')).balance), 397.05); // Bob not in Dana's chain
     const rc = await call('admin', '/api/admin/reseller-commissions');
-    assert.strictEqual(rc.status, 200);
-    assert.strictEqual(Number(rc.body.total), 1.47);
-    assert.strictEqual(rc.body.entries.length, 1);
-    assert.strictEqual(rc.body.entries[0].earner_name, 'Alice Test');
-    assert.strictEqual(rc.body.entries[0].buyer_name, 'Dana Test');
-    assert.strictEqual(rc.body.entries[0].level, 'dealer');
-    assert.strictEqual(Number(rc.body.entries[0].rate_per_1000), 30);
-    assert.strictEqual(Number(rc.body.entries[0].amount), 1.47);
+    assert.strictEqual(rc.status, 404, 'reseller-commissions endpoint still exists');
   });
-  await icheck('v1.5: dealer Alice gives Tk100 balance to her retailer downline Dana', async () => {
+  await icheck('v1.6: DGM Alice gives Tk100 balance to her retailer downline Dana', async () => {
     const r = await call('alice', '/api/transfer', { method: 'POST', body: JSON.stringify({ to_user_id: danaId, amount: 100 }) });
     assert.strictEqual(r.status, 200, JSON.stringify(r.body));
-    assert.strictEqual(Number((await v15User('01811111111')).balance), 652.28); // 752.28 - 100
-    assert.strictEqual(Number((await v15User('01844444444')).balance), 1071.1); // 971.10 + 100
+    assert.strictEqual(Number((await userByPhone('01811111111')).balance), 518.55); // 618.55 - 100
+    assert.strictEqual(Number((await userByPhone('01844444444')).balance), 945.1); // 845.10 + 100
   });
-  await icheck('v1.5: retailer Bob cannot give balance UP to dealer Alice (403)', async () => {
+  await icheck('v1.6: retailer Bob cannot give balance UP to DGM Alice (403)', async () => {
     const r = await call('bob', '/api/transfer', { method: 'POST', body: JSON.stringify({ to_user_id: aliceId, amount: 10 }) });
     assert.strictEqual(r.status, 403);
-    assert.strictEqual(Number((await v15User('01822222222')).balance), 523.05);
+    assert.strictEqual(Number((await userByPhone('01822222222')).balance), 397.05);
   });
-  await icheck('v1.5: a plain customer (Eve) can neither create downline nor transfer', async () => {
+  await icheck('v1.6: Eve registers as Retailer (default level) — cannot create downline or transfer', async () => {
     const reg = await call(null, '/api/register', { method: 'POST', body: JSON.stringify({ name: 'Eve Test', phone: '01855555555', pin: '5555', signup_method: 'bKash', signup_trxid: 'FEEEVE123' }) });
     assert.strictEqual(reg.status, 200);
+    assert.strictEqual(reg.body.level, 'retailer');
     const list = await call('admin', '/api/admin/accounts?status=pending');
     const eve = list.body.find((a) => a.phone === '01855555555');
     const ok = await call('admin', '/api/admin/accounts/' + eve.id + '/approve', { method: 'POST' });
     assert.strictEqual(ok.status, 200);
+    eveId = eve.id;
     const login = await call('eve', '/api/login', { method: 'POST', body: JSON.stringify({ identifier: '01855555555', pin: '5555' }) });
     assert.strictEqual(login.status, 200);
-    assert.strictEqual(login.body.user.role, 'customer');
-    const c1 = await call('eve', '/api/downline', { method: 'POST', body: JSON.stringify({ name: 'X Test', phone: '01888888888', pin: '8888', level: 'retailer' }) });
+    assert.strictEqual(login.body.user.role, 'retailer');
+    const c1 = await call('eve', '/api/downline', { method: 'POST', body: JSON.stringify({ name: 'X Test', phone: '01888888888', pin: '8888', level: 'retailer', method: 'bKash', trxid: 'FEEDL0004' }) });
     assert.strictEqual(c1.status, 403);
     const c2 = await call('eve', '/api/transfer', { method: 'POST', body: JSON.stringify({ to_user_id: bobId, amount: 10 }) });
     assert.strictEqual(c2.status, 403);
   });
-  await icheck('v1.5: retailer Bob CAN give balance DOWN to customer Eve; admin can give to anyone', async () => {
-    const eve = await v15User('01855555555');
-    const r1 = await call('bob', '/api/transfer', { method: 'POST', body: JSON.stringify({ to_user_id: eve.id, amount: 50 }) });
+  await icheck('v1.6: same-level transfer rejected (403); DGM Alice gives Tk50 DOWN to retailer Eve; admin can give to anyone', async () => {
+    const r0 = await call('bob', '/api/transfer', { method: 'POST', body: JSON.stringify({ to_user_id: eveId, amount: 50 }) });
+    assert.strictEqual(r0.status, 403, 'retailer-to-retailer transfer was allowed');
+    const r1 = await call('alice', '/api/transfer', { method: 'POST', body: JSON.stringify({ to_user_id: eveId, amount: 50 }) });
     assert.strictEqual(r1.status, 200, JSON.stringify(r1.body));
-    assert.strictEqual(Number((await v15User('01822222222')).balance), 473.05); // 523.05 - 50
-    assert.strictEqual(Number((await v15User('01855555555')).balance), 50);
+    assert.strictEqual(Number((await userByPhone('01811111111')).balance), 468.55); // 518.55 - 50
+    assert.strictEqual(Number((await userByPhone('01855555555')).balance), 50);
     // The admin wallet is Tk0 in this test DB — top it up first, then the
     // admin can give balance to anyone below them.
     const users = await call('admin', '/api/admin/users');
     const admin = users.body.find((u) => u.role === 'admin');
     const top = await call('admin', '/api/admin/users/' + admin.id + '/balance', { method: 'POST', body: JSON.stringify({ amount: 1000, note: 'test top-up' }) });
     assert.strictEqual(top.status, 200, JSON.stringify(top.body));
-    const r2 = await call('admin', '/api/transfer', { method: 'POST', body: JSON.stringify({ to_user_id: eve.id, amount: 20 }) });
+    const r2 = await call('admin', '/api/transfer', { method: 'POST', body: JSON.stringify({ to_user_id: eveId, amount: 20 }) });
     assert.strictEqual(r2.status, 200, JSON.stringify(r2.body));
-    assert.strictEqual(Number((await v15User('01855555555')).balance), 70);
+    assert.strictEqual(Number((await userByPhone('01855555555')).balance), 70);
   });
-  await icheck('v1.5: drive offers carry operator logos (Grameenphone / Robi / Banglalink); admin can change an offer operator', async () => {
+  await icheck('v1.6: drive offers carry operator logos; admin can change an offer operator', async () => {
     const pub = await call(null, '/api/public');
-    const byTitle = Object.fromEntries(pub.body.offers.map((o) => [o.title, o]));
-    assert.strictEqual(byTitle['Drive Pack 5GB'].operator, 'Grameenphone');
-    assert.strictEqual(byTitle['Drive Combo 10GB + 200 Min'].operator, 'Robi');
-    assert.strictEqual(byTitle['Drive Special 20GB'].operator, 'Banglalink');
-    const up = await call('admin', '/api/admin/offers/' + byTitle['Drive Pack 5GB'].id, { method: 'PUT', body: JSON.stringify({ operator: 'Airtel' }) });
+    const drive = pub.body.offers.filter((o) => o.type === 'drive');
+    const byKey = {};
+    for (const o of drive) byKey[o.title + '|' + o.price] = o;
+    assert.strictEqual(byKey['100 MIN (GIFT)|86.45'].operator, 'Banglalink');
+    assert.strictEqual(byKey['300 MIN|172.9'].operator, 'Banglalink');
+    const up = await call('admin', '/api/admin/offers/' + byKey['100 MIN (GIFT)|86.45'].id, { method: 'PUT', body: JSON.stringify({ operator: 'Airtel' }) });
     assert.strictEqual(up.status, 200, JSON.stringify(up.body));
     assert.strictEqual(up.body.offer.operator, 'Airtel');
     const pub2 = await call(null, '/api/public');
-    assert.strictEqual(pub2.body.offers.find((o) => o.title === 'Drive Pack 5GB').operator, 'Airtel');
-    const back = await call('admin', '/api/admin/offers/' + byTitle['Drive Pack 5GB'].id, { method: 'PUT', body: JSON.stringify({ operator: 'Grameenphone' }) });
+    assert.strictEqual(pub2.body.offers.find((o) => o.id === byKey['100 MIN (GIFT)|86.45'].id).operator, 'Airtel');
+    const back = await call('admin', '/api/admin/offers/' + byKey['100 MIN (GIFT)|86.45'].id, { method: 'PUT', body: JSON.stringify({ operator: 'Banglalink' }) });
     assert.strictEqual(back.status, 200);
     const js = (await callRaw(null, '/app.js')).buf.toString();
     assert.ok(js.includes('function opLogo'), 'opLogo helper missing');
     assert.ok(js.includes('function offerCard'), 'offerCard missing');
     assert.ok(js.includes('opLogo(o.operator)'), 'offer cards do not render the operator logo');
   });
-  await icheck('v1.5: About page shows version 1.5.0; sw cache is digital-recharge-v1.5.0; admin panel has level select + rates + downline UI', async () => {
+  await icheck('v1.6: Packages 4 tabs + operator filter in app.js', async () => {
     const js = (await callRaw(null, '/app.js')).buf.toString();
-    assert.ok(js.includes('version 1.5.0'), 'About version not bumped to 1.5.0');
+    assert.ok(js.includes('PACK_TAB'), 'PACK_TAB missing');
+    assert.ok(js.includes("['minute', 'Voice']"), 'Voice tab missing');
+    assert.ok(js.includes("['callrate', 'callRate']"), 'callRate tab missing');
+    assert.ok(js.includes("['combo', 'Bundle']"), 'Bundle tab missing');
+    assert.ok(js.includes("['internet', 'Internet']"), 'Internet tab missing');
+    assert.ok(js.includes('function setPackTab'), 'setPackTab missing');
+    assert.ok(js.includes('function setPackOp'), 'setPackOp (operator filter) missing');
+    assert.ok(js.includes('mofferOps'), 'operator row container missing');
+  });
+  await icheck('v1.6: Cash Out has method tiles, quick amounts, live charge calc in app.js', async () => {
+    const js = (await callRaw(null, '/app.js')).buf.toString();
+    assert.ok(js.includes('function selectPayMethod'), 'selectPayMethod missing');
+    assert.ok(js.includes('function setQuickAmount'), 'setQuickAmount missing');
+    assert.ok(js.includes('function updateWithdrawCalc'), 'updateWithdrawCalc missing');
+    assert.ok(js.includes('quickrow'), 'quick amounts row missing');
+    assert.ok(js.includes('50000'), 'quick amount 50000 missing');
+  });
+  await icheck('v1.6: Profile screen (Top Service style) + photo/KYC/PIN reset in app.js', async () => {
+    const js = (await callRaw(null, '/app.js')).buf.toString();
+    assert.ok(js.includes('function openProfilePhoto'), 'openProfilePhoto missing');
+    assert.ok(js.includes('function openKyc'), 'openKyc missing');
+    assert.ok(js.includes('function doKyc'), 'doKyc missing');
+    assert.ok(js.includes('function openPinReset'), 'openPinReset missing');
+    assert.ok(js.includes('function doPinReset'), 'doPinReset missing');
+    assert.ok(js.includes('Kyc যাচাই'), 'KYC menu item missing');
+    assert.ok(js.includes('পিন রিসেট'), 'PIN reset menu item missing');
+    assert.ok(js.includes('menulist'), 'profile menu list missing');
+    assert.ok(js.includes('profilecard'), 'profile user card missing');
+    assert.ok(js.includes('প্রোফাইল ছবি'), 'profile photo menu item missing');
+  });
+  await icheck('v1.6: Helpline chat + home banners UI in app.js', async () => {
+    const js = (await callRaw(null, '/app.js')).buf.toString();
+    assert.ok(js.includes('function sendHelpline'), 'sendHelpline missing');
+    assert.ok(js.includes("api('/api/helpline')"), 'helpline API call missing');
+    assert.ok(js.includes('chatlog'), 'chat log missing');
+    assert.ok(js.includes('function renderBanners'), 'renderBanners missing');
+    assert.ok(js.includes('function bannerForm'), 'bannerForm missing');
+    assert.ok(js.includes("api('/api/admin/banners')"), 'admin banners API call missing');
+  });
+  await icheck('v1.6: About page shows version 1.6.0; sw cache is digital-recharge-v1.6.0; admin panel has big-capital levels + A-to-Z settings, no reseller commission UI', async () => {
+    const js = (await callRaw(null, '/app.js')).buf.toString();
+    assert.ok(js.includes('version 1.6.0'), 'About version not bumped to 1.6.0');
     assert.ok(js.includes('function openDownline'), 'openDownline missing');
     assert.ok(js.includes('function doCreateDownline'), 'doCreateDownline missing');
     assert.ok(js.includes('function giveBalance'), 'giveBalance missing');
     assert.ok(js.includes('id="lvl-'), 'admin Users tab level select missing');
     assert.ok(js.includes('Set level'), 'Set level button missing');
-    assert.ok(js.includes('rate_retailer'), 'commission rates fields missing from Settings');
-    assert.ok(js.includes('reseller-commissions'), 'reseller commissions view missing');
+    assert.ok(js.includes("['retailer', 'dgm', 'house', 'moderator']"), 'Users dropdown still has customer/dealer');
+    assert.ok(js.includes('level_fee_retailer'), 'level fee fields missing from Settings');
+    assert.ok(js.includes('daily_commission_percent'), 'daily commission field missing from Settings');
+    assert.ok(js.includes('withdraw_charge_percent'), 'withdraw charge field missing from Settings');
+    assert.ok(js.includes('ticker_en'), 'ticker field missing from Settings');
+    assert.ok(js.includes('about_en'), 'About text field missing from Settings');
+    assert.ok(!js.includes('reseller-commissions'), 'reseller commissions view still present');
+    assert.ok(!js.includes('rate_retailer'), 'commission rate fields still present');
+    assert.ok(!js.includes('commission_rates'), 'commission_rates still sent to settings');
     const sw = (await callRaw(null, '/sw.js')).buf.toString();
-    assert.ok(sw.includes('digital-recharge-v1.5.0'), 'sw cache not bumped to 1.5.0');
+    assert.ok(sw.includes('digital-recharge-v1.6.0'), 'sw cache not bumped to 1.6.0');
+  });
+
+  // ---- v1.6 home banners ----
+  let bannerId;
+  await icheck('v1.6: banners start empty; moderator cannot add banners (403)', async () => {
+    const pub = await call(null, '/api/banners');
+    assert.deepStrictEqual(pub.body, []);
+    const eve = await userByPhone('01855555555');
+    await call('admin', '/api/admin/users/' + eve.id + '/role', { method: 'POST', body: JSON.stringify({ role: 'moderator' }) });
+    const img = 'data:image/png;base64,' + Buffer.from('fake-banner-bytes').toString('base64');
+    const r = await call('eve', '/api/admin/banners', { method: 'POST', body: JSON.stringify({ title: 'Nope', image: img, sort_order: 0 }) });
+    assert.strictEqual(r.status, 403);
+    await call('admin', '/api/admin/users/' + eve.id + '/role', { method: 'POST', body: JSON.stringify({ role: 'retailer' }) });
+  });
+  await icheck('v1.6: admin adds a banner -> public shows it; toggle hides/shows; delete removes', async () => {
+    const img = 'data:image/png;base64,' + Buffer.from('fake-banner-bytes').toString('base64');
+    const add = await call('admin', '/api/admin/banners', { method: 'POST', body: JSON.stringify({ title: 'Test Banner', image: img, sort_order: 1 }) });
+    assert.strictEqual(add.status, 201, JSON.stringify(add.body));
+    bannerId = add.body.id;
+    let pub = await call(null, '/api/banners');
+    assert.strictEqual(pub.body.length, 1);
+    assert.strictEqual(pub.body[0].title, 'Test Banner');
+    assert.ok(pub.body[0].image.startsWith('data:image/png;base64,'));
+    const all = await call('admin', '/api/admin/banners');
+    assert.strictEqual(all.body.length, 1);
+    const off = await call('admin', '/api/admin/banners/' + bannerId, { method: 'PUT', body: JSON.stringify({ active: false }) });
+    assert.strictEqual(off.status, 200);
+    pub = await call(null, '/api/banners');
+    assert.deepStrictEqual(pub.body, []);
+    const on = await call('admin', '/api/admin/banners/' + bannerId, { method: 'PUT', body: JSON.stringify({ active: true }) });
+    assert.strictEqual(on.status, 200);
+    pub = await call(null, '/api/banners');
+    assert.strictEqual(pub.body.length, 1);
+    const del = await call('admin', '/api/admin/banners/' + bannerId, { method: 'DELETE' });
+    assert.strictEqual(del.status, 200);
+    pub = await call(null, '/api/banners');
+    assert.deepStrictEqual(pub.body, []);
+  });
+  await icheck('v1.6: banner upload rejects a bad image (400) and an oversized image (400)', async () => {
+    const bad = await call('admin', '/api/admin/banners', { method: 'POST', body: JSON.stringify({ title: 'Bad', image: 'not-an-image', sort_order: 0 }) });
+    assert.strictEqual(bad.status, 400);
+    const big = 'data:image/png;base64,' + Buffer.alloc(700 * 1024).toString('base64');
+    const bigR = await call('admin', '/api/admin/banners', { method: 'POST', body: JSON.stringify({ title: 'Big', image: big, sort_order: 0 }) });
+    assert.strictEqual(bigR.status, 400);
+  });
+
+  // ---- v1.6 Helpline chat ----
+  await icheck('v1.6: helpline chat — user writes, admin lists thread and replies', async () => {
+    const send = await call('bob', '/api/helpline', { method: 'POST', body: JSON.stringify({ message: 'Hello admin, my recharge is stuck' }) });
+    assert.strictEqual(send.status, 201, JSON.stringify(send.body));
+    assert.strictEqual(send.body.sender, 'user');
+    const mine = await call('bob', '/api/helpline');
+    assert.strictEqual(mine.body.length, 1);
+    assert.strictEqual(mine.body[0].message, 'Hello admin, my recharge is stuck');
+    const threads = await call('admin', '/api/admin/helpline');
+    const th = threads.body.find((x) => x.user_id === bobId);
+    assert.ok(th, 'Bob thread not listed');
+    assert.strictEqual(th.last_message, 'Hello admin, my recharge is stuck');
+    const reply = await call('admin', '/api/admin/helpline/' + bobId, { method: 'POST', body: JSON.stringify({ message: 'We are checking it' }) });
+    assert.strictEqual(reply.status, 201, JSON.stringify(reply.body));
+    assert.strictEqual(reply.body.sender, 'admin');
+    const mine2 = await call('bob', '/api/helpline');
+    assert.strictEqual(mine2.body.length, 2);
+    assert.strictEqual(mine2.body[1].sender, 'admin');
+    assert.strictEqual(mine2.body[1].message, 'We are checking it');
+  });
+  await icheck('v1.6: helpline rejects empty messages (400) and unauthenticated use (401)', async () => {
+    const e1 = await call('bob', '/api/helpline', { method: 'POST', body: JSON.stringify({ message: '   ' }) });
+    assert.strictEqual(e1.status, 400);
+    const e2 = await call(null, '/api/helpline', { method: 'POST', body: JSON.stringify({ message: 'hi' }) });
+    assert.strictEqual(e2.status, 401);
+  });
+
+  // ---- v1.6 Profile photo, KYC, PIN reset ----
+  await icheck('v1.6: profile photo upload shows on /api/me; bad photo rejected (400)', async () => {
+    const img = 'data:image/png;base64,' + Buffer.from('fake-photo-bytes').toString('base64');
+    const r = await call('bob', '/api/me/photo', { method: 'POST', body: JSON.stringify({ image: img }) });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    const me = await call('bob', '/api/me');
+    assert.ok(me.body.user.profile_photo && me.body.user.profile_photo.startsWith('data:image/png;base64,'));
+    const bad = await call('bob', '/api/me/photo', { method: 'POST', body: JSON.stringify({ image: 'nope' }) });
+    assert.strictEqual(bad.status, 400);
+  });
+  await icheck('v1.6: KYC submit -> pending; duplicate pending rejected; admin approves -> verified', async () => {
+    const photo = 'data:image/png;base64,' + Buffer.from('fake-nid-bytes').toString('base64');
+    const sub = await call('bob', '/api/kyc', { method: 'POST', body: JSON.stringify({ nid: '1234567890', photo }) });
+    assert.strictEqual(sub.status, 201, JSON.stringify(sub.body));
+    const me = await call('bob', '/api/me');
+    assert.strictEqual(me.body.user.kyc_status, 'pending');
+    const dup = await call('bob', '/api/kyc', { method: 'POST', body: JSON.stringify({ nid: '1234567890' }) });
+    assert.strictEqual(dup.status, 409);
+    const list = await call('admin', '/api/admin/kyc?status=pending');
+    const req = list.body.find((k) => k.user_id === bobId);
+    assert.ok(req, 'Bob KYC request not listed');
+    assert.strictEqual(req.nid, '1234567890');
+    const ok = await call('admin', '/api/admin/kyc/' + req.id + '/approve', { method: 'POST' });
+    assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
+    const me2 = await call('bob', '/api/me');
+    assert.strictEqual(me2.body.user.kyc_status, 'approved');
+  });
+  await icheck('v1.6: KYC rejects a bad NID number (400)', async () => {
+    const r = await call('eve', '/api/kyc', { method: 'POST', body: JSON.stringify({ nid: 'abc' }) });
+    assert.strictEqual(r.status, 400);
+  });
+  await icheck('v1.6: PIN reset — wrong old PIN rejected (401); right old PIN works and new PIN logs in', async () => {
+    const bad = await call('bob', '/api/me/pin-reset', { method: 'POST', body: JSON.stringify({ old_pin: '0000', new_pin: '2229' }) });
+    assert.strictEqual(bad.status, 401);
+    const ok = await call('bob', '/api/me/pin-reset', { method: 'POST', body: JSON.stringify({ old_pin: '2222', new_pin: '2229' }) });
+    assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
+    const login = await call('bob', '/api/login', { method: 'POST', body: JSON.stringify({ identifier: '01822222222', pin: '2229' }) });
+    assert.strictEqual(login.status, 200, JSON.stringify(login.body));
+  });
+
+  // ---- v1.6 A-to-Z admin settings (LAST — changes live rules) ----
+  await icheck('v1.6 A-to-Z: settings GET returns every editable rule/text with current values', async () => {
+    const s = await call('admin', '/api/admin/settings');
+    assert.strictEqual(s.status, 200);
+    assert.strictEqual(s.body.payment_number, '01833990497');
+    assert.strictEqual(s.body.contact_phone, '01833990407');
+    assert.ok(s.body.ticker_en && s.body.ticker_en.includes('1%'));
+    assert.ok(s.body.about_en && s.body.about_en.length > 10);
+    assert.strictEqual(s.body.referral_bonus, 20);
+    assert.strictEqual(s.body.daily_commission_percent, 1);
+    assert.strictEqual(s.body.instant_bonus_percent, 1);
+    assert.strictEqual(s.body.min_withdraw, 500);
+    assert.strictEqual(s.body.withdraw_charge_percent, 5);
+    assert.strictEqual(s.body.level_fee_retailer, 199);
+    assert.strictEqual(s.body.level_fee_dgm, 249);
+    assert.strictEqual(s.body.level_fee_house, 299);
+    assert.strictEqual(s.body.commission_rates, undefined);
+  });
+  await icheck('v1.6 A-to-Z: non-admin cannot change settings (403)', async () => {
+    const r = await call('alice', '/api/admin/settings', { method: 'PUT', body: JSON.stringify({ referral_bonus: 99 }) });
+    assert.strictEqual(r.status, 403);
+  });
+  await icheck('v1.6 A-to-Z: invalid values rejected (400)', async () => {
+    for (const body of [
+      { daily_commission_percent: 101 },
+      { referral_bonus: -1 },
+      { level_fee_retailer: -5 },
+      { contact_phone: '123' },
+      { min_withdraw: 0 },
+      { withdraw_charge_percent: 101 },
+    ]) {
+      const r = await call('admin', '/api/admin/settings', { method: 'PUT', body: JSON.stringify(body) });
+      assert.strictEqual(r.status, 400, 'invalid settings accepted: ' + JSON.stringify(body));
+    }
+  });
+  await icheck('v1.6 A-to-Z: admin changes every rule — public API follows immediately', async () => {
+    const r = await call('admin', '/api/admin/settings', { method: 'PUT', body: JSON.stringify({
+      contact_phone: '01966689599', ticker_en: 'Test ticker EN', ticker_bn: 'টেস্ট টিকার',
+      about_en: 'Test about EN', about_bn: 'টেস্ট অ্যাবাউট',
+      referral_bonus: 25, daily_commission_percent: 2, instant_bonus_percent: 2,
+      min_withdraw: 600, withdraw_charge_percent: 10,
+      level_fee_retailer: 150, level_fee_dgm: 200, level_fee_house: 250,
+    }) });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    const s = await call('admin', '/api/admin/settings');
+    assert.strictEqual(s.body.contact_phone, '01966689599');
+    assert.strictEqual(s.body.ticker_en, 'Test ticker EN');
+    assert.strictEqual(s.body.ticker_bn, 'টেস্ট টিকার');
+    assert.strictEqual(s.body.about_en, 'Test about EN');
+    assert.strictEqual(s.body.referral_bonus, 25);
+    assert.strictEqual(s.body.daily_commission_percent, 2);
+    assert.strictEqual(s.body.instant_bonus_percent, 2);
+    assert.strictEqual(s.body.min_withdraw, 600);
+    assert.strictEqual(s.body.withdraw_charge_percent, 10);
+    assert.strictEqual(s.body.level_fee_retailer, 150);
+    assert.strictEqual(s.body.level_fee_dgm, 200);
+    assert.strictEqual(s.body.level_fee_house, 250);
+    const pub = await call(null, '/api/public');
+    assert.strictEqual(pub.body.rules.referral_bonus, 25);
+    assert.strictEqual(pub.body.rules.daily_commission, '2%');
+    assert.strictEqual(pub.body.rules.instant_bonus, '2% on every approved deposit');
+    assert.strictEqual(pub.body.rules.min_withdraw, 600);
+    assert.strictEqual(pub.body.rules.withdraw_charge, '10%');
+    assert.deepStrictEqual(pub.body.rules.level_fees, { retailer: 150, dgm: 200, house: 250 });
+    assert.strictEqual(pub.body.contact_phone, '01966689599');
+    assert.strictEqual(pub.body.ticker.en, 'Test ticker EN');
+    assert.strictEqual(pub.body.about.en, 'Test about EN');
+  });
+  await icheck('v1.6 A-to-Z: new min withdraw (600) and 10% charge apply to withdrawals', async () => {
+    // Dana balance is 945.10 (checked via admin list — no wallet load,
+    // so the 2% daily commission does not accrue here).
+    const low = await call('dana', '/api/withdrawals', { method: 'POST', body: JSON.stringify({ method: 'bKash', number: '01844444444', amount: 500 }) });
+    assert.strictEqual(low.status, 400);
+    const r = await call('dana', '/api/withdrawals', { method: 'POST', body: JSON.stringify({ method: 'bKash', number: '01844444444', amount: 600 }) });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    assert.deepStrictEqual({ charge: r.body.charge, net: r.body.net }, { charge: 60, net: 540 });
+    assert.strictEqual(Number((await userByPhone('01844444444')).balance), 345.1); // 945.10 - 600
+  });
+  await icheck('v1.6 A-to-Z: new level fees apply to registrations (DGM Tk200, Retailer Tk150)', async () => {
+    const frank = await call(null, '/api/register', { method: 'POST', body: JSON.stringify({ name: 'Frank Test', phone: '01866666666', pin: '6666', level: 'dgm', signup_method: 'bKash', signup_trxid: 'FEEFRANK1' }) });
+    assert.strictEqual(frank.status, 200, JSON.stringify(frank.body));
+    assert.strictEqual(frank.body.fee, 200);
+    assert.strictEqual(frank.body.level, 'dgm');
+    const list = await call('admin', '/api/admin/accounts?status=pending');
+    const f = list.body.find((a) => a.phone === '01866666666');
+    assert.strictEqual(Number(f.fee_amount), 200);
+    const ok = await call('admin', '/api/admin/accounts/' + f.id + '/approve', { method: 'POST' });
+    assert.strictEqual(ok.status, 200);
+    assert.strictEqual(ok.body.referral_paid, 0);
+    const login = await call('frank', '/api/login', { method: 'POST', body: JSON.stringify({ identifier: '01866666666', pin: '6666' }) });
+    assert.strictEqual(login.status, 200);
+    assert.strictEqual(login.body.user.role, 'dgm');
+    // Grace joins via Dana's link at the new Retailer fee (150); Dana
+    // gets the new referral bonus (25) on approval.
+    const ref = await call('dana', '/api/referral');
+    const grace = await call(null, '/api/register', { method: 'POST', body: JSON.stringify({ name: 'Grace Test', phone: '01877777777', pin: '7777', ref: ref.body.referral_code, signup_method: 'Nagad', signup_trxid: 'FEEGRACE1' }) });
+    assert.strictEqual(grace.status, 200, JSON.stringify(grace.body));
+    assert.strictEqual(grace.body.fee, 150);
+    const list2 = await call('admin', '/api/admin/accounts?status=pending');
+    const g = list2.body.find((a) => a.phone === '01877777777');
+    assert.strictEqual(Number(g.fee_amount), 150);
+    const ok2 = await call('admin', '/api/admin/accounts/' + g.id + '/approve', { method: 'POST' });
+    assert.strictEqual(ok2.status, 200);
+    assert.strictEqual(ok2.body.referral_paid, 25);
+    assert.strictEqual(Number((await userByPhone('01844444444')).balance), 370.1); // 345.10 + 25
+  });
+  await icheck('v1.6 A-to-Z: settings restored to the shipped defaults', async () => {
+    const r = await call('admin', '/api/admin/settings', { method: 'PUT', body: JSON.stringify({
+      contact_phone: '01833990407', ticker_en: DEFAULT_TICKER_EN, ticker_bn: DEFAULT_TICKER_BN,
+      about_en: DEFAULT_ABOUT_EN, about_bn: DEFAULT_ABOUT_BN,
+      referral_bonus: 20, daily_commission_percent: 1, instant_bonus_percent: 1,
+      min_withdraw: 500, withdraw_charge_percent: 5,
+      level_fee_retailer: 199, level_fee_dgm: 249, level_fee_house: 299,
+    }) });
+    assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+    const s = await call('admin', '/api/admin/settings');
+    assert.strictEqual(s.body.contact_phone, '01833990407');
+    assert.strictEqual(s.body.referral_bonus, 20);
+    assert.strictEqual(s.body.daily_commission_percent, 1);
+    assert.strictEqual(s.body.min_withdraw, 500);
+    assert.strictEqual(s.body.withdraw_charge_percent, 5);
+    assert.strictEqual(s.body.level_fee_dgm, 249);
+    const pub = await call(null, '/api/public');
+    assert.strictEqual(pub.body.rules.daily_commission, '1%');
+    assert.strictEqual(pub.body.rules.min_withdraw, 500);
   });
 
   server.close();

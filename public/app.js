@@ -49,7 +49,7 @@ const I18N = {
 };
 let LANG = localStorage.getItem('dkt_lang') || 'en';
 let ME = null, OFFERS = [], PUB = null, OFFER_FILTER = 'all', OV = null;
-const SERVICE_TYPES = { recharge: ['recharge'], internet: ['internet'], drive: ['drive', 'combo'], bill: [], banking: [], addmoney: [] };
+const SERVICE_TYPES = { recharge: ['recharge'], internet: ['internet'], drive: ['drive'], bill: [], banking: [], addmoney: [] };
 // Fallback if the server has no services yet (v1.2 seeds them in the DB).
 const SERVICES_FALLBACK = [
   { key: 'recharge', title: 'Mobile Recharge', title_bn: 'মোবাইল রিচার্জ', description: 'Instant FlexiLoad recharge for all operators with a secure wallet.', details: 'GP, Robi, Airtel, Banglalink, Teletalk, Skitto, Brilliant, Ryze' },
@@ -90,8 +90,36 @@ function selectOp(key, op, el) {
 function setTicker() {
   const el = document.getElementById('tickerTrack');
   if (!el) return;
-  const txt = t('ticker');
+  // v1.6 A-to-Z: the ticker text comes from the server (admin-editable
+  // in Settings); the built-in text is only a fallback.
+  const txt = (PUB && PUB.ticker) ? PUB.ticker[LANG] || PUB.ticker.en : t('ticker');
   el.innerHTML = `<span>${esc(txt)}</span><span>${esc(txt)}</span>`;
+}
+// v1.6: home banners come from the DB (admin uploads them in the Admin
+// Panel). One banner shows at a time and rotates every 4 seconds; until
+// the admin uploads any, the two built-in text banners show.
+let BANNER_IDX = 0, BANNER_TIMER = null;
+function renderBanners() {
+  const box = document.getElementById('bannersBox');
+  if (!box) return;
+  const list = (PUB && PUB.banners) || [];
+  if (BANNER_TIMER) { clearInterval(BANNER_TIMER); BANNER_TIMER = null; }
+  if (!list.length) {
+    const r = PUB?.rules || {};
+    const daily = (r.daily_commission || '1%').replace('%', '');
+    const inst = (r.instant_bonus || '1%').replace('%', '');
+    const ref = r.referral_bonus ?? 20;
+    box.innerHTML = `<button class="banner b1" onclick="tileAddMoney()"><h3>${LANG === 'bn' ? 'দৈনিক ' + daily + '% কমিশন' : 'Daily ' + daily + '% commission'}</h3><p>${LANG === 'bn' ? 'ব্যালেন্সে প্রতিদিন ' + daily + '% কমিশন পান — সাথে প্রতিটি জমায় সাথে সাথে ' + inst + '% বোনাস।' : 'Earn ' + daily + '% every day on your wallet balance — plus an instant ' + inst + '% bonus on every approved deposit.'}</p></button>
+      <button class="banner b2" onclick="tileReferral()"><h3>${LANG === 'bn' ? 'রেফার করুন, ৳' + ref + ' পান' : 'Refer & earn ৳' + ref}</h3><p>${LANG === 'bn' ? 'রেফারেল লিংক শেয়ার করুন — বন্ধু একাউন্ট খুলে approve হলে আপনিই পাবেন ৳' + ref + '।' : 'Share your referral link — when your friend registers and is approved, you get ৳' + ref + '.'}</p></button>`;
+    return;
+  }
+  BANNER_IDX = 0;
+  const show = () => {
+    const b = list[BANNER_IDX % list.length];
+    box.innerHTML = `<button class="imgbanner" onclick="openSpecialOffers()" title="${esc(b.title)}"><img src="${b.image}" alt="${esc(b.title)}"></button>`;
+  };
+  show();
+  if (list.length > 1) BANNER_TIMER = setInterval(() => { BANNER_IDX++; show(); }, 4000);
 }
 // v1.4: menu-tile guards — wallet actions need a login first.
 function tileAddMoney() { if (!ME) { openAuth('register'); return; } openDeposit(); }
@@ -107,34 +135,139 @@ function openHistory() {
   if (!ME) { openAuth('register'); return; }
   scrollToId('wallet'); loadWallet();
 }
-function openHelpline() {
+// v1.6: Helpline is a real in-app chat — messages are saved and the
+// admin replies from the Admin Panel. Contact info stays below the chat.
+async function openHelpline() {
   setBottomNav('bnHelpline');
-  showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${t('helpline')}</h3></div>
-    <p class="muted">${LANG === 'bn' ? 'যেকোনো সমস্যায় সরাসরি যোগাযোগ করুন:' : 'Contact us directly for any help:'}</p>
-    <p><b>${LANG === 'bn' ? 'ফোন:' : 'Phone:'}</b> <a href="tel:01833990407">01833990407</a></p>
-    <p><b>WhatsApp:</b> <a href="https://wa.me/8801833990407" target="_blank" rel="noopener">01833990407</a></p>
+  const phone = PUB?.contact_phone || '01833990407';
+  if (!ME) {
+    showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${t('helpline')}</h3></div>
+    <p class="muted">${LANG === 'bn' ? 'চ্যাট করতে লগইন করুন, অথবা সরাসরি যোগাযোগ করুন:' : 'Log in to chat, or contact us directly:'}</p>
+    <p><b>${LANG === 'bn' ? 'ফোন:' : 'Phone:'}</b> <a href="tel:${esc(phone)}">${esc(phone)}</a></p>
+    <p><b>WhatsApp:</b> <a href="https://wa.me/880${esc(phone.slice(1))}" target="_blank" rel="noopener">${esc(phone)}</a></p>
     <p><b>Email:</b> <a href="mailto:amilih933@gmail.com">amilih933@gmail.com</a></p>
-    <p class="muted">${LANG === 'bn' ? 'কাজের সময়: শনি–বৃহ: সকাল ৯টা–সন্ধ্যা ৬টা' : 'Working hours: Sat–Thu: 9AM–6PM'}</p>
-    <div class="row"><a class="btn" href="tel:01833990407">${LANG === 'bn' ? 'কল করুন' : 'Call now'}</a><button class="ghost" onclick="closeModal()">Close</button></div>`);
+    <div class="row"><a class="btn" href="tel:${esc(phone)}">${LANG === 'bn' ? 'কল করুন' : 'Call now'}</a><button class="ghost" onclick="closeModal();openAuth('login')">${t('login')}</button></div>`);
+    return;
+  }
+  let msgs = [];
+  try { msgs = await api('/api/helpline'); } catch (e) { console.error(e); }
+  showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${t('helpline')}</h3></div>
+    <div class="chatlog" id="chatLog">${msgs.length ? msgs.map((m) => `<div class="chatmsg ${m.sender === 'user' ? 'me' : 'them'}">${esc(m.message)}<br><span style="font-size:11px;opacity:.7">${dt(m.created_at)}</span></div>`).join('') : `<p class="muted">${LANG === 'bn' ? 'অ্যাডমিনকে মেসেজ লিখুন — উত্তর এখানেই আসবে।' : 'Write a message to the admin — the reply comes here.'}</p>`}</div>
+    <form onsubmit="sendHelpline(event)">
+      <input name="message" required maxlength="2000" placeholder="${LANG === 'bn' ? 'মেসেজ লিখুন...' : 'Write a message...'}">
+      <div class="row" style="margin-top:8px"><button type="submit">${LANG === 'bn' ? 'পাঠান' : 'Send'}</button><button type="button" class="ghost" onclick="closeModal()">Close</button></div>
+      <p class="muted" id="hlErr"></p></form>
+    <p class="muted">${LANG === 'bn' ? 'ফোন:' : 'Phone:'} <a href="tel:${esc(phone)}">${esc(phone)}</a> · <a href="mailto:amilih933@gmail.com">amilih933@gmail.com</a></p>`);
+  const log = document.getElementById('chatLog');
+  if (log) log.scrollTop = log.scrollHeight;
 }
+async function sendHelpline(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  setBusy(e.target, true);
+  try {
+    await api('/api/helpline', { method: 'POST', body: JSON.stringify({ message: f.get('message') }) });
+    openHelpline();
+  } catch (err) { setBusy(e.target, false); showFormErr('hlErr', err); }
+}
+// v1.6: Profile screen, Top Service style — header প্রোফাইল, user card
+// (photo, name, phone, edit), menu: photo, KYC, referral, helpline,
+// PIN reset, sign out. Bottom nav unchanged.
 function openProfile() {
   setBottomNav('bnProfile');
   if (!ME) { openAuth('login'); return; }
-  showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${esc(ME.name)}</h3></div>
-    <p><b>${LANG === 'bn' ? 'ফোন/ইমেইল:' : 'Phone/email:'}</b> ${esc(ME.phone || ME.email || '')}</p>
-    <p><b>${LANG === 'bn' ? 'ভূমিকা:' : 'Role:'}</b> ${esc(ME.role)}</p>
-    <p><b>${LANG === 'bn' ? 'ব্যালেন্স:' : 'Balance:'}</b> ${tk(ME.balance || 0)}</p>
-    <p><b>${LANG === 'bn' ? 'রেফারেল কোড:' : 'Referral code:'}</b> ${esc(ME.referral_code || '—')}</p>
-    <div class="row"><button onclick="closeModal();scrollToId('wallet')">${t('viewBalance')}</button>${ME.role !== 'moderator' ? `<button onclick="closeModal();openDownline()">${LANG === 'bn' ? 'ডাউনলাইন' : 'Downline'}</button>` : ''}<button class="ghost" onclick="closeModal()">Close</button></div>`);
+  const kyc = ME.kyc_status || 'none';
+  const kycLabel = kyc === 'approved' ? (LANG === 'bn' ? 'যাচাই হয়েছে ✓' : 'Verified ✓') : kyc === 'pending' ? (LANG === 'bn' ? 'যাচাই বাকি…' : 'Pending…') : kyc === 'rejected' ? (LANG === 'bn' ? 'বাতিল হয়েছে' : 'Rejected') : (LANG === 'bn' ? 'যাচাই হয়নি' : 'Not verified');
+  const photo = ME.profile_photo ? `<img src="${ME.profile_photo}" alt="profile photo">` : `<img src="/logo.png" alt="Digital Recharge logo" style="object-fit:contain;padding:6px">`;
+  showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${LANG === 'bn' ? 'প্রোফাইল' : 'Profile'}</h3></div>
+    <div class="profilecard">${photo}
+      <div><b style="font-size:17px">${esc(ME.name)}</b><br><span class="muted">${esc(ME.phone || ME.email || '')}</span><br><span class="badge">${esc((ME.role || '').toUpperCase())}</span> <span class="muted">${LANG === 'bn' ? 'ব্যালেন্স:' : 'Balance:'} ${tk(ME.balance || 0)}</span></div>
+      <button class="small ghost" style="margin-left:auto" onclick="openProfilePhoto()" title="${LANG === 'bn' ? 'ছবি বদলান' : 'Change photo'}">✎</button>
+    </div>
+    <div class="menulist">
+      <button onclick="openProfilePhoto()"><span>${LANG === 'bn' ? 'প্রোফাইল ছবি' : 'Profile photo'}</span><span class="chev">›</span></button>
+      <button onclick="openKyc()"><span>${LANG === 'bn' ? 'Kyc যাচাই' : 'KYC verification'}</span><span class="chev">${esc(kycLabel)} ›</span></button>
+      <button onclick="closeModal();openReferral()"><span>${LANG === 'bn' ? 'রেফারাল' : 'Referral'}</span><span class="chev">›</span></button>
+      <button onclick="closeModal();openHelpline()"><span>${t('helpline')}</span><span class="chev">›</span></button>
+      <button onclick="openPinReset()"><span>${LANG === 'bn' ? 'পিন রিসেট' : 'PIN reset'}</span><span class="chev">›</span></button>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="danger" onclick="logout()">${t('logout')}</button><button class="ghost" onclick="closeModal()">Close</button></div>`);
+}
+function openProfilePhoto() {
+  showModal(`<h3>${LANG === 'bn' ? 'প্রোফাইল ছবি' : 'Profile photo'}</h3>
+    <form onsubmit="doProfilePhoto(event)">
+      <label>${LANG === 'bn' ? 'ছবি বাছুন (৬০০ KB এর কম)' : 'Choose a photo (under 600 KB)'}</label>
+      <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required>
+      <div class="row" style="margin-top:12px"><button type="submit">${LANG === 'bn' ? 'আপলোড করুন' : 'Upload'}</button><button type="button" class="ghost" onclick="closeModal();openProfile()">Cancel</button></div>
+      <p class="muted" id="ppErr"></p></form>`);
+}
+async function doProfilePhoto(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  setBusy(e.target, true);
+  try {
+    const img = await readPhotoFile(e.target.photo);
+    await api('/api/me/photo', { method: 'POST', body: JSON.stringify({ image: img }) });
+    ME = (await api('/api/me')).user;
+    closeModal(); openProfile();
+  } catch (err) { setBusy(e.target, false); showFormErr('ppErr', err); }
+}
+function openKyc() {
+  const kyc = ME.kyc_status || 'none';
+  if (kyc === 'approved') { alert(LANG === 'bn' ? 'আপনার KYC যাচাই হয়ে গেছে।' : 'Your KYC is already verified.'); return; }
+  if (kyc === 'pending') { alert(LANG === 'bn' ? 'আপনার KYC যাচাই বাকি আছে — অ্যাডমিন দেখছেন।' : 'Your KYC is pending review.'); return; }
+  showModal(`<h3>${LANG === 'bn' ? 'Kyc যাচাই' : 'KYC verification'}</h3>
+    <form onsubmit="doKyc(event)">
+      <label>${LANG === 'bn' ? 'NID নম্বর' : 'NID number'}</label>
+      <input name="nid" required pattern="[0-9]{10,17}" inputmode="numeric" placeholder="10–17 digits">
+      <label>${LANG === 'bn' ? 'NID-এর ছবি (ঐচ্ছিক, ৬০০ KB এর কম)' : 'NID photo (optional, under 600 KB)'}</label>
+      <input name="photo" type="file" accept="image/jpeg,image/png,image/webp">
+      <div class="row" style="margin-top:12px"><button type="submit">${LANG === 'bn' ? 'জমা দিন' : 'Submit'}</button><button type="button" class="ghost" onclick="closeModal();openProfile()">Cancel</button></div>
+      <p class="muted" id="kycErr"></p></form>`);
+}
+async function doKyc(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  setBusy(e.target, true);
+  try {
+    const photo = await readPhotoFile(e.target.photo);
+    await api('/api/kyc', { method: 'POST', body: JSON.stringify({ nid: f.get('nid'), photo }) });
+    ME = (await api('/api/me')).user;
+    closeModal(); alert(LANG === 'bn' ? 'KYC জমা হয়েছে — অ্যাডমিন যাচাই করবেন।' : 'KYC submitted — the admin will verify it.'); openProfile();
+  } catch (err) { setBusy(e.target, false); showFormErr('kycErr', err); }
+}
+function openPinReset() {
+  showModal(`<h3>${LANG === 'bn' ? 'পিন রিসেট' : 'PIN reset'}</h3>
+    <form onsubmit="doPinReset(event)">
+      <label>${LANG === 'bn' ? 'পুরনো PIN' : 'Old PIN'}</label>
+      <input name="old_pin" required pattern="\\d{4}" maxlength="4" inputmode="numeric" type="password">
+      <label>${LANG === 'bn' ? 'নতুন PIN (৪ সংখ্যা)' : 'New PIN (4 digits)'}</label>
+      <input name="new_pin" required pattern="\\d{4}" maxlength="4" inputmode="numeric" type="password">
+      <div class="row" style="margin-top:12px"><button type="submit">${LANG === 'bn' ? 'PIN বদলান' : 'Change PIN'}</button><button type="button" class="ghost" onclick="closeModal();openProfile()">Cancel</button></div>
+      <p class="muted" id="prErr"></p></form>`);
+}
+async function doPinReset(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  setBusy(e.target, true);
+  try {
+    await api('/api/me/pin-reset', { method: 'POST', body: JSON.stringify({ old_pin: f.get('old_pin'), new_pin: f.get('new_pin') }) });
+    closeModal(); alert(LANG === 'bn' ? 'PIN বদলে গেছে।' : 'PIN changed.');
+  } catch (err) { setBusy(e.target, false); showFormErr('prErr', err); }
 }
 // v1.4: Campaign — current offers + our ongoing commission campaigns.
+// v1.6: the numbers come from the server rules (admin-editable).
 function openCampaign() {
   const list = OFFERS || [];
+  const r = PUB?.rules || {};
+  const daily = r.daily_commission || '1%';
+  const inst = (r.instant_bonus || '1% on every approved deposit').replace(' on every approved deposit', '');
+  const ref = r.referral_bonus ?? 20;
   showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${t('tileCampaign')}</h3></div>
     <p class="muted">${LANG === 'bn' ? 'চলমান ক্যাম্পেইন ও অফার:' : 'Ongoing campaigns and offers:'}</p>
-    <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'দৈনিক ১% কমিশন' : 'Daily 1% commission'}</h3><p>${LANG === 'bn' ? 'ব্যালেন্সে প্রতিদিন ১% কমিশন — ৳১০০০ থাকলে দিনে ৳১০, মাসে ৳৩০০। রেফারেল বোনাসের টাকায় দৈনিক কমিশন হয় না।' : 'Earn 1% every day on your wallet balance — Tk1000 earns Tk10/day, Tk300/month. Referral bonus money earns no daily commission.'}</p></div>
-    <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'জমায় সাথে সাথে ১% বোনাস' : 'Instant 1% deposit bonus'}</h3><p>${LANG === 'bn' ? 'প্রতিটি জমা approve হলে সাথে সাথে ১% বোনাস পাবেন।' : 'You get an instant 1% bonus on every approved deposit.'}</p></div>
-    <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'রেফার করুন, ৳২০ পান' : 'Refer & earn ৳20'}</h3><p>${LANG === 'bn' ? 'আপনার রেফারেল লিংক দিয়ে কেউ একাউন্ট খুলে approve হলে আপনিই পাবেন ৳২০।' : 'If someone registers via your referral link and gets approved, you get ৳20.'}</p></div>
+    <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'দৈনিক ' + daily + ' কমিশন' : 'Daily ' + daily + ' commission'}</h3><p>${LANG === 'bn' ? 'ব্যালেন্সে প্রতিদিন ' + daily + ' কমিশন — ৳১০০০ থাকলে দিনে ৳১০, মাসে ৳৩০০। রেফারেল বোনাসের টাকায় দৈনিক কমিশন হয় না।' : 'Earn ' + daily + ' every day on your wallet balance — Tk1000 earns Tk10/day, Tk300/month. Referral bonus money earns no daily commission.'}</p></div>
+    <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'জমায় সাথে সাথে ' + inst + ' বোনাস' : 'Instant ' + inst + ' deposit bonus'}</h3><p>${LANG === 'bn' ? 'প্রতিটি জমা approve হলে সাথে সাথে ' + inst + ' বোনাস পাবেন।' : 'You get an instant ' + inst + ' bonus on every approved deposit.'}</p></div>
+    <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'রেফার করুন, ৳' + ref + ' পান' : 'Refer & earn ৳' + ref}</h3><p>${LANG === 'bn' ? 'আপনার রেফারেল লিংক দিয়ে কেউ একাউন্ট খুলে approve হলে আপনিই পাবেন ৳' + ref + '।' : 'If someone registers via your referral link and gets approved, you get ৳' + ref + '.'}</p></div>
     <h3 style="margin-top:14px">${LANG === 'bn' ? 'চলমান অফার' : 'Current offers'} (${list.length})</h3>
     ${list.length ? list.map((o) => `<div class="oprow" style="margin:6px 0">${opLogo(o.operator)}<span><b>${esc(LANG === 'bn' && o.title_bn ? o.title_bn : o.title)}</b> — ${tk(o.price)}</span></div>`).join('') : `<p class="muted">—</p>`}
     <div class="row" style="margin-top:12px"><button onclick="closeModal();openSpecialOffers()">${LANG === 'bn' ? 'সব অফার দেখুন' : 'See all offers'}</button><button class="ghost" onclick="closeModal()">Close</button></div>`);
@@ -142,24 +275,30 @@ function openCampaign() {
 // v1.4: App About — name, version, contact, payment info.
 // v1.4.1: the admin-editable "How it works" notice lives here now
 // (it used to be a section on the home page).
+// v1.6: version 1.6.0; the About text, contact and payment numbers come
+// from the server (admin-editable in Settings).
 function openAbout() {
   const notice = PUB?.notice ? (LANG === 'bn' ? PUB.notice.bn : PUB.notice.en) : '';
+  const about = PUB?.about ? (LANG === 'bn' ? PUB.about.bn : PUB.about.en) : (LANG === 'bn' ? 'মোবাইল রিচার্জ, ইন্টারনেট প্যাক, ড্রাইভ অফার ও বিল পেমেন্ট — সব এক জায়গায়।' : 'Mobile recharge, internet packs, drive offers and bill payment — all in one place.');
+  const phone = PUB?.contact_phone || '01833990407';
+  const pay = PUB?.payment_number || '01833990497';
   showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>Digital Recharge</h3></div>
-    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৫.০' : 'Telecom Recharge & Offers — version 1.5.0'}</p>
-    <p>${LANG === 'bn' ? 'মোবাইল রিচার্জ, ইন্টারনেট প্যাক, ড্রাইভ অফার ও বিল পেমেন্ট — সব এক জায়গায়।' : 'Mobile recharge, internet packs, drive offers and bill payment — all in one place.'}</p>
+    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৬.০' : 'Telecom Recharge & Offers — version 1.6.0'}</p>
+    <p>${esc(about)}</p>
     <h3 style="margin-top:14px">${t('rulesTitle')}</h3>
     <div class="notice">${notice ? esc(notice).replace(/\n/g, '<br>') : (LANG === 'bn' ? 'নোটিশ এখনো দেওয়া হয়নি।' : 'No notice yet.')}</div>
-    <p><b>${LANG === 'bn' ? 'যোগাযোগ:' : 'Contact:'}</b> <a href="tel:01833990407">01833990407</a> · <a href="mailto:amilih933@gmail.com">amilih933@gmail.com</a></p>
-    <p><b>${LANG === 'bn' ? 'পেমেন্ট (bKash/Nagad):' : 'Payment (bKash/Nagad):'}</b> 01833990497</p>
+    <p><b>${LANG === 'bn' ? 'যোগাযোগ:' : 'Contact:'}</b> <a href="tel:${esc(phone)}">${esc(phone)}</a> · <a href="mailto:amilih933@gmail.com">amilih933@gmail.com</a></p>
+    <p><b>${LANG === 'bn' ? 'পেমেন্ট (bKash/Nagad):' : 'Payment (bKash/Nagad):'}</b> ${esc(pay)}</p>
     <p class="muted">${LANG === 'bn' ? 'ওয়েব অ্যাপ — Play Store-এ নেই। Chrome থেকে Install App চাপলে ফোনে অ্যাপের মতো বসে যাবে।' : 'Web app only — not on the Play Store. Tap Install App in Chrome to add it to your phone like an app.'}</p>
     <div class="row"><button class="ghost" onclick="closeModal()">Close</button></div>`);
 }
 // v1.4: Forgot PIN — no OTP reset flow; the admin resets it.
 function showForgotPin() {
+  const phone = PUB?.contact_phone || '01833990407';
   showModal(`<h3>${t('forgotPin')}</h3>
     <p>${LANG === 'bn' ? 'PIN ভুলে গেলে অ্যাডমিনকে জানান — অ্যাডমিন আপনার PIN রিসেট করে দেবেন।' : 'If you forgot your PIN, contact the admin — the admin will reset it for you.'}</p>
-    <p><b>${LANG === 'bn' ? 'ফোন:' : 'Phone:'}</b> <a href="tel:01833990407">01833990407</a></p>
-    <div class="row"><a class="btn" href="tel:01833990407">${LANG === 'bn' ? 'কল করুন' : 'Call now'}</a><button class="ghost" onclick="closeModal()">Close</button></div>`);
+    <p><b>${LANG === 'bn' ? 'ফোন:' : 'Phone:'}</b> <a href="tel:${esc(phone)}">${esc(phone)}</a></p>
+    <div class="row"><a class="btn" href="tel:${esc(phone)}">${LANG === 'bn' ? 'কল করুন' : 'Call now'}</a><button class="ghost" onclick="closeModal()">Close</button></div>`);
 }
 const tk = (n) => '৳' + Number(n).toLocaleString('en-US');
 const dt = (s) => s ? new Date(s).toLocaleString(LANG === 'bn' ? 'bn-BD' : 'en-GB') : '';
@@ -214,26 +353,39 @@ document.getElementById('modal').addEventListener('click', (e) => { if (e.target
 // bottom nav. The offers list lives INSIDE the "Special offer" tile as a
 // modal (same type tabs + cards, with operator logos) — never on the home
 // page. Services are reached from the tiles' detail views.
+// v1.6: Packages has 4 tabs — Voice (minute packs), callRate (per-second
+// packs), Bundle (combo offers), Internet (GB offers) — plus an operator
+// logo row that filters the packs.
+let PACK_TAB = 'minute', PACK_OP = 'All';
 function openSpecialOffers() {
   showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${t('tileSpecial')}</h3></div>
-    <p class="muted">${LANG === 'bn' ? 'আকর্ষণীয় ইন্টারনেট, SMS ও মিনিট অফার। দাম প্রতিদিন বদলাতে পারে — অ্যাডমিন প্যানেল থেকে আপডেট করেন।' : 'Attractive internet, SMS and minute offers. Prices change daily — the admin updates them from the panel.'}</p>
+    <p class="muted">${LANG === 'bn' ? 'আকর্ষণীয় ইন্টারনেট, মিনিট ও বান্ডেল অফার — সব অফার ৩০ দিন মেয়াদ।' : 'Attractive internet, minute and bundle offers — all offers valid 30 days.'}</p>
     <div class="tabs" id="mofferTabs"></div>
+    <div class="optiles" id="mofferOps" style="margin-bottom:10px"></div>
     <div class="grid" id="mofferGrid"></div>
     <div class="row" style="margin-top:12px"><button class="ghost" onclick="closeModal()">Close</button></div>`);
   renderModalOffers();
 }
 function renderModalOffers() {
   const tabs = document.getElementById('mofferTabs');
+  const ops = document.getElementById('mofferOps');
   const grid = document.getElementById('mofferGrid');
   if (!tabs || !grid) return; // the modal is closed
-  const types = [['all', 'All / সব'], ['recharge', 'Recharge'], ['internet', 'Internet'], ['sms', 'SMS'], ['minute', 'Minutes'], ['drive', 'Drive'], ['combo', 'Combo']];
+  const types = [['minute', 'Voice'], ['callrate', 'callRate'], ['combo', 'Bundle'], ['internet', 'Internet']];
   tabs.innerHTML = types.map(([v, l]) =>
-    `<button class="${OFFER_FILTER === v ? 'on' : ''}" onclick="setFilter('${v}')">${l}</button>`).join('');
-  const list = OFFERS.filter((o) => OFFER_FILTER === 'all' || o.type === OFFER_FILTER);
+    `<button class="${PACK_TAB === v ? 'on' : ''}" onclick="setPackTab('${v}')">${l}</button>`).join('');
+  const tabOffers = OFFERS.filter((o) => o.type === PACK_TAB);
+  const opList = ['All', ...new Set(tabOffers.map((o) => o.operator))];
+  if (!opList.includes(PACK_OP)) PACK_OP = 'All';
+  if (ops) ops.innerHTML = opList.map((o) =>
+    `<div class="optile ${PACK_OP === o ? 'on' : ''}" onclick="setPackOp('${esc(o)}',this)">${opLogo(o)}<span>${esc(o)}</span></div>`).join('');
+  const list = tabOffers.filter((o) => PACK_OP === 'All' || o.operator === PACK_OP);
   grid.innerHTML = list.length ? list.map(offerCard).join('') : `<p class="muted">${LANG === 'bn' ? 'এই ধরনের কোনো অফার নেই।' : 'No offers in this category.'}</p>`;
 }
+function setPackTab(v) { PACK_TAB = v; PACK_OP = 'All'; renderModalOffers(); }
+function setPackOp(v, el) { PACK_OP = v; const box = document.getElementById('mofferOps'); if (box) box.querySelectorAll('.optile').forEach((d) => d.classList.toggle('on', d === el)); renderModalOffers(); }
 function setFilter(v) { OFFER_FILTER = v; renderModalOffers(); }
-function renderAll() { if (ME) loadWallet(); }
+function renderAll() { if (ME) loadWallet(); renderBanners(); }
 
 // ---------- v1.2: service detail views ----------
 function serviceOffers(key) {
@@ -242,8 +394,9 @@ function serviceOffers(key) {
   return OFFERS.filter((o) => types.includes(o.type));
 }
 function offerCard(o) {
-  // v1.5: customers AND resellers can buy offers — only admin/moderator staff cannot.
-  const BUYER_ROLES = ['customer', 'retailer', 'dealer', 'dgm', 'house'];
+  // v1.6: only reseller levels can buy offers — staff (admin/moderator)
+  // cannot. CUSTOMER and DEALER levels were removed.
+  const BUYER_ROLES = ['retailer', 'dgm', 'house'];
   const canBuy = ME && BUYER_ROLES.includes(ME.role);
   return `<div class="card"><span class="oprow">${opLogo(o.operator)}<span><b>${esc(o.operator)}</b> · <span class="badge">${esc(o.type)}</span></span></span>
     <h3 style="margin-top:8px">${esc(LANG === 'bn' && o.title_bn ? o.title_bn : o.title)}</h3>
@@ -262,8 +415,8 @@ function openService(key) {
         <label>${LANG === 'bn' ? 'অপারেটর' : 'Operator'}</label>${opTilesHTML('recharge', (PUB?.operators || [])[0])}
         <label>${LANG === 'bn' ? 'যে নম্বরে রিচার্জ যাবে' : 'Number to recharge'}</label>
         <input name="target_number" required placeholder="01XXXXXXXXX" pattern="01[3-9][0-9]{8}" value="${ME && ME.phone ? esc(ME.phone) : ''}">
-        <label>${LANG === 'bn' ? 'এমাউন্ট (৳) — যেকোনো টাকা' : 'Amount (Tk) — any amount'}</label>
-        <input name="amount" type="number" min="10" max="1000000" required placeholder="e.g. 100">
+        <label>${LANG === 'bn' ? 'এমাউন্ট (৳) — কমপক্ষে ৳২০' : 'Amount (Tk) — minimum Tk20'}</label>
+        <input name="amount" type="number" min="20" max="1000000" required placeholder="e.g. 100">
         <p class="muted">${LANG === 'bn' ? 'ওয়ালেট থেকে টাকা কাটবে। অ্যাডমিন নিজে হাতে রিচার্জ দেবেন।' : 'Wallet balance will be deducted. The admin fulfils the recharge manually.'}</p>
         <div class="row"><button type="submit">${LANG === 'bn' ? 'রিকোয়েস্ট পাঠান' : 'Send Request'}</button><button type="button" class="ghost" onclick="closeModal()">Cancel</button></div>
         <p class="muted" id="svcErr"></p></form>
@@ -330,6 +483,10 @@ async function doBill(e) {
 // ---------- Auth ----------
 function openAuth(mode) {
   const ref = new URLSearchParams(location.search).get('ref') || '';
+  const fees = PUB?.rules?.level_fees || { retailer: 199, dgm: 249, house: 299 };
+  const feeNote = (lvl) => (LANG === 'bn'
+    ? 'এই নম্বরে ৳' + fees[lvl] + ' Send Money করুন, তারপর TrxID দিন। অ্যাডমিন দেখে একাউন্ট approve করবেন। ফি ওয়ালেট ব্যালেন্স নয়।'
+    : 'Send Tk' + fees[lvl] + ' to this number, then enter the TrxID. The admin approves your account after verifying it. The fee is NOT wallet credit.');
   showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>Digital Recharge</h3></div>
     <h3 style="text-align:center">${mode === 'login' ? t('login') : t('register')}</h3>
     <form onsubmit="doAuth(event,'${mode}')">
@@ -339,10 +496,11 @@ function openAuth(mode) {
       <label>PIN (4 digits)</label><input name="pin" required pattern="\\d{4}" maxlength="4" inputmode="numeric" type="password">
       ${mode === 'login' ? `<div class="authlinks"><a href="#" onclick="event.preventDefault();showForgotPin()">${t('forgotPin')}</a><a href="#" onclick="event.preventDefault();openHelpline()">${t('helpline')}</a></div>` : ''}
       ${mode === 'register' ? `<label>Referral code (optional)</label><input name="ref" value="${esc(ref)}" placeholder="e.g. AB12CD">
-      <hr><p><b>${LANG === 'bn' ? 'একাউন্ট খোলার ফি ৳২৯৯' : 'Account-opening fee Tk299'}</b></p>
-      <p class="muted">${LANG === 'bn' ? 'এই নম্বরে ৳২৯৯ Send Money করুন, তারপর TrxID দিন। অ্যাডমিন দেখে একাউন্ট approve করবেন।' : 'Send Tk299 to this number, then enter the TrxID. The admin approves your account after verifying it.'} <b>${esc(PUB?.payment_number || '01833990497')}</b></p>
+      <hr><p><b>${LANG === 'bn' ? 'লেভেল বাছুন — একাউন্ট খোলার ফি' : 'Choose your level — account-opening fee'}</b></p>
+      <label>${LANG === 'bn' ? 'লেভেল' : 'Level'}</label><select name="level" onchange="document.getElementById('feeNote').textContent=this.value==='retailer'?'${feeNote('retailer')}':this.value==='dgm'?'${feeNote('dgm')}':'${feeNote('house')}'"><option value="retailer" selected>RETAILER — ৳${fees.retailer}</option><option value="dgm">DGM — ৳${fees.dgm}</option><option value="house">HOUSE — ৳${fees.house}</option></select>
+      <p class="muted" id="feeNote">${feeNote('retailer')} <b>${esc(PUB?.payment_number || '01833990497')}</b></p>
       <label>${LANG === 'bn' ? 'ফি দিয়েছেন কিভাবে' : 'How you paid the fee'}</label><select name="signup_method"><option>bKash</option><option>Nagad</option></select>
-      <label>TrxID (৳২৯৯ ফি)</label><input name="signup_trxid" required placeholder="e.g. 9HX7K2M4PQ">` : ''}
+      <label>TrxID (${LANG === 'bn' ? 'লেভেল ফি' : 'level fee'})</label><input name="signup_trxid" required placeholder="e.g. 9HX7K2M4PQ">` : ''}
       <div style="margin-top:14px" class="row"><button type="submit">${mode === 'login' ? t('login') : t('register')}</button>
       <button type="button" class="ghost" onclick="closeModal()">Cancel</button></div>
       <p class="muted" id="authErr"></p>
@@ -354,11 +512,11 @@ async function doAuth(e, mode) {
   try {
     const body = mode === 'login'
       ? { identifier: f.get('identifier'), pin: f.get('pin') }
-      : { name: f.get('name'), phone: f.get('identifier').includes('@') ? '' : f.get('identifier'), email: f.get('identifier').includes('@') ? f.get('identifier') : '', pin: f.get('pin'), ref: f.get('ref'), signup_method: f.get('signup_method'), signup_trxid: f.get('signup_trxid') };
+      : { name: f.get('name'), phone: f.get('identifier').includes('@') ? '' : f.get('identifier'), email: f.get('identifier').includes('@') ? f.get('identifier') : '', pin: f.get('pin'), ref: f.get('ref'), level: f.get('level'), signup_method: f.get('signup_method'), signup_trxid: f.get('signup_trxid') };
     const j = await api(mode === 'login' ? '/api/login' : '/api/register', { method: 'POST', body: JSON.stringify(body) });
     if (j.pending) {
       closeModal();
-      alert(LANG === 'bn' ? 'একাউন্ট জমা হয়েছে! অ্যাডমিন ৳২৯৯ ফি যাচাই করে approve করলে লগইন করতে পারবেন।' : 'Account submitted! You can log in once the admin approves it after verifying your Tk299 fee payment.');
+      alert(LANG === 'bn' ? 'একাউন্ট জমা হয়েছে! অ্যাডমিন ৳' + (j.fee ?? '') + ' ফি যাচাই করে approve করলে লগইন করতে পারবেন।' : 'Account submitted! You can log in once the admin approves it after verifying your Tk' + (j.fee ?? '') + ' fee payment.');
       return;
     }
     ME = j.user; closeModal(); afterLogin();
@@ -387,7 +545,7 @@ async function loadWallet() {
     const pill = document.getElementById('balPill');
     if (pill && ME) pill.textContent = '৳' + Number(w.balance).toLocaleString('en-US') + ' · ' + t('viewBalance');
     document.getElementById('refBadge').textContent = 'Referral code: ' + (ME.referral_code || '—');
-    document.getElementById('commissionNote').textContent = LANG === 'bn' ? 'দৈনিক কমিশন ১% — আজকের কমিশন লগইনে যোগ হয়।' : 'Daily commission 1% — credited once a day on login.';
+    document.getElementById('commissionNote').textContent = LANG === 'bn' ? 'দৈনিক কমিশন ' + (PUB?.rules?.daily_commission || '1%') + ' — আজকের কমিশন লগইনে যোগ হয়।' : 'Daily commission ' + (PUB?.rules?.daily_commission || '1%') + ' — credited once a day on login.';
     const row = (o, extra) => `<tr><td>${esc(o.offer_title || o.method || o.type || '')}</td><td>${tk(o.price ?? o.amount ?? 0)}</td><td>${esc(o.status || '')}</td><td>${dt(o.created_at)}</td><td>${extra || ''}</td></tr>`;
     document.getElementById('myOrders').innerHTML = w && await api('/api/orders').then((os) =>
       os.length ? `<div class="twrap"><table><tr><th>Offer</th><th>Price</th><th>Status</th><th>Date</th><th></th></tr>${os.map((o) =>
@@ -402,7 +560,7 @@ async function cancelOrder(id) {
 }
 function buyOffer(offerId) {
   if (!ME) { openAuth('register'); return; }
-  if (!['customer', 'retailer', 'dealer', 'dgm', 'house'].includes(ME.role)) { alert(LANG === 'bn' ? 'স্টাফ একাউন্ট দিয়ে অফার কেনা যায় না।' : 'Staff accounts cannot buy offers.'); return; }
+  if (!['retailer', 'dgm', 'house'].includes(ME.role)) { alert(LANG === 'bn' ? 'স্টাফ একাউন্ট দিয়ে অফার কেনা যায় না।' : 'Staff accounts cannot buy offers.'); return; }
   const o = OFFERS.find((x) => x.id === offerId);
   showModal(`<h3>${esc(o.title)} — ${tk(o.price)}</h3>
     <form onsubmit="doBuy(event,${offerId})">
@@ -432,7 +590,7 @@ async function openDeposit() {
       <label>Method</label><select name="method">${methods.map((m) => `<option>${esc(m)}</option>`).join('')}</select>
       <label>Amount (৳)</label><input name="amount" type="number" min="1" max="1000000" required>
       <label>TrxID</label><input name="trxid" required placeholder="e.g. 9HX7K2M4PQ">
-      <p class="muted">${LANG === 'bn' ? 'প্রতিটি জমায় সাথে সাথে ১% বোনাস পাবেন।' : 'You get an instant 1% bonus on every deposit.'}</p>
+      <p class="muted">${LANG === 'bn' ? 'প্রতিটি জমায় সাথে সাথে ' + (PUB?.rules?.instant_bonus || '1%').replace(' on every approved deposit', '') + ' বোনাস পাবেন।' : 'You get an instant ' + (PUB?.rules?.instant_bonus || '1%').replace(' on every approved deposit', '') + ' bonus on every deposit.'}</p>
       <div class="row"><button type="submit">Submit</button><button type="button" class="ghost" onclick="closeModal()">Cancel</button></div>
       <p class="muted" id="depErr"></p></form>`);
 }
@@ -445,16 +603,51 @@ async function doDeposit(e) {
     closeModal(); alert(LANG === 'bn' ? 'জমা পাঠানো হয়েছে, অ্যাডমিন অনুমোদন দিলে ব্যালেন্সে যোগ হবে।' : 'Deposit submitted — balance will be credited after admin approval.'); loadWallet();
   } catch (err) { setBusy(e.target, false); showFormErr('depErr', err); }
 }
+// v1.6: Cash Out — bKash/Nagad method tiles, quick amounts, live
+// charge calculation from the server rules (admin-editable).
+let WD_METHOD = 'bKash';
 function openWithdraw() {
+  const r = PUB?.rules || {};
+  const minW = r.min_withdraw ?? 500;
+  const pct = parseFloat(String(r.withdraw_charge || '5%')) || 5;
+  WD_METHOD = 'bKash';
   showModal(`<h3>${t('withdraw')}</h3>
     <form onsubmit="doWithdraw(event)">
-      <label>Method</label><select name="method"><option>bKash</option><option>Nagad</option></select>
+      <label>${LANG === 'bn' ? 'কিভাবে টাকা নেবেন' : 'Withdrawal method'}</label>
+      <div class="optiles">
+        <div class="optile on" onclick="selectPayMethod('bKash',this)"><span class="paybadge" style="background:#d12053">bKash</span><span>bKash</span></div>
+        <div class="optile" onclick="selectPayMethod('Nagad',this)"><span class="paybadge" style="background:#f6921e">Nagad</span><span>Nagad</span></div>
+      </div>
+      <input type="hidden" name="method" id="wdMethod" value="bKash">
       <label>${LANG === 'bn' ? 'যে নম্বরে টাকা পেতে চান' : 'Number to receive money'}</label>
       <input name="number" required placeholder="01XXXXXXXXX" pattern="01[3-9][0-9]{8}">
-      <label>Amount (৳) — minimum ৳500</label><input name="amount" type="number" min="500" required>
-      <p class="muted">${LANG === 'bn' ? '৫% চার্জ কাটবে — ৳১০০০ তুললে ৳৯৫০ পাবেন।' : '5% charge — withdraw Tk1000, receive Tk950.'}</p>
+      <label>Amount (৳) — ${LANG === 'bn' ? 'কমপক্ষে ৳' + minW : 'minimum ৳' + minW}</label>
+      <input name="amount" id="wdAmount" type="number" min="${minW}" required oninput="updateWithdrawCalc(${pct})">
+      <div class="quickrow">${[500, 1000, 3000, 5000, 10000, 25000, 50000].map((a) => `<button type="button" onclick="setQuickAmount(${a},${pct})">৳${a.toLocaleString('en-US')}</button>`).join('')}</div>
+      <p class="muted" id="wdCalc">${LANG === 'bn' ? pct + '% চার্জ কাটবে।' : pct + '% charge will apply.'}</p>
       <div class="row"><button type="submit">Request</button><button type="button" class="ghost" onclick="closeModal()">Cancel</button></div>
       <p class="muted" id="wdErr"></p></form>`);
+}
+function selectPayMethod(m, el) {
+  WD_METHOD = m;
+  const hid = document.getElementById('wdMethod');
+  if (hid) hid.value = m;
+  const box = el && el.parentElement;
+  if (box) box.querySelectorAll('.optile').forEach((d) => d.classList.toggle('on', d === el));
+}
+function setQuickAmount(a, pct) {
+  const inp = document.getElementById('wdAmount');
+  if (inp) { inp.value = a; updateWithdrawCalc(pct); }
+}
+function updateWithdrawCalc(pct) {
+  const inp = document.getElementById('wdAmount');
+  const el = document.getElementById('wdCalc');
+  if (!inp || !el) return;
+  const amt = Number(inp.value);
+  if (!amt || amt <= 0) { el.textContent = (LANG === 'bn' ? pct + '% চার্জ কাটবে।' : pct + '% charge will apply.'); return; }
+  const charge = Math.round(amt * pct / 100 * 100) / 100;
+  const net = Math.round((amt - charge) * 100) / 100;
+  el.textContent = (LANG === 'bn' ? 'চার্জ ৳' + charge + ' — পাবেন ৳' + net : 'Charge ৳' + charge + ' — you receive ৳' + net);
 }
 async function doWithdraw(e) {
   e.preventDefault();
@@ -471,36 +664,42 @@ async function openReferral() {
   showModal(`<h3>${t('referral')}</h3>
     <p>${LANG === 'bn' ? 'তোমার রেফারেল লিংক:' : 'Your referral link:'}</p>
     <p><b>${esc(link)}</b></p>
-    <p class="muted">${LANG === 'bn' ? 'এই লিংক দিয়ে কেউ একাউন্ট খুলে approve হলে আপনি ৳২০ কমিশন পাবেন। রেফারেল কমিশনের টাকায় দৈনিক কমিশন হয় না।' : 'If someone registers via this link and gets approved, you get a Tk20 commission. Referral commission money earns no daily commission.'}</p>
+    <p class="muted">${LANG === 'bn' ? 'এই লিংক দিয়ে কেউ একাউন্ট খুলে approve হলে আপনি ৳' + j.bonus + ' কমিশন পাবেন। রেফারেল কমিশনের টাকায় দৈনিক কমিশন হয় না।' : 'If someone registers via this link and gets approved, you get a Tk' + j.bonus + ' commission. Referral commission money earns no daily commission.'}</p>
     <p><b>${LANG === 'bn' ? 'তোমার লিংকে যোগ দেওয়া ইউজার:' : 'Users who joined via your link:'}</b> ${j.referrals.length}</p>
     ${j.referrals.map((u) => `<p>${esc(u.name)} — ${esc(u.phone || '')} <span class="muted">${dt(u.created_at)}</span></p>`).join('')}
     <button class="ghost" onclick="closeModal()">Close</button>`);
 }
 
-// ---------- v1.5: reseller downline ----------
+// ---------- v1.6: reseller downline ----------
 // My downline = users who joined via my referral link, plus accounts I
-// created. House/DGM/Dealer can create accounts below them; Retailer
-// creates none. Any upper level can give balance to a lower one.
-const LEVEL_RANK = { customer: 0, retailer: 1, dealer: 2, dgm: 3, house: 4, admin: 5 };
+// created. House creates DGM/Retailer, DGM creates Retailer, Moderator
+// (staff) creates Retailer/DGM/House, Retailer creates none. A created
+// account MUST pay its level fee (bKash/Nagad + TrxID) and wait for
+// admin approval — no more skipping. Any upper level can give balance
+// to a lower one. Levels show in BIG CAPITAL letters.
+const LEVEL_RANK = { retailer: 1, dgm: 2, house: 3, admin: 4, moderator: 0 };
 async function openDownline() {
   const list = await api('/api/downline');
-  const canCreate = ['admin', 'house', 'dgm', 'dealer'].includes(ME.role);
-  const levels = ME.role === 'admin' ? ['retailer', 'dealer', 'dgm', 'house']
-    : ME.role === 'house' ? ['retailer', 'dealer', 'dgm']
-    : ME.role === 'dgm' ? ['retailer', 'dealer'] : ['retailer'];
+  const canCreate = ['admin', 'house', 'dgm', 'moderator'].includes(ME.role);
+  const levels = ME.role === 'admin' || ME.role === 'moderator' ? ['retailer', 'dgm', 'house']
+    : ME.role === 'house' ? ['retailer', 'dgm']
+    : ME.role === 'dgm' ? ['retailer'] : [];
+  const fees = PUB?.rules?.level_fees || { retailer: 199, dgm: 249, house: 299 };
   showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${LANG === 'bn' ? 'আমার ডাউনলাইন' : 'My Downline'}</h3></div>
-    <p class="muted">${LANG === 'bn' ? 'তোমার লিংকে যোগ দেওয়া ইউজার, আর তুমি যাদের একাউন্ট বানিয়েছো। ডাউনলাইনের কেউ অফার কিনলে তুমি তোমার লেভেলের হারে কমিশন পাবে।' : 'Users who joined via your link, and accounts you created. When anyone in your downline buys an offer, you earn commission at your level rate.'}</p>
+    <p class="muted">${LANG === 'bn' ? 'তোমার লিংকে যোগ দেওয়া ইউজার, আর তুমি যাদের একাউন্ট বানিয়েছো। উপরের লেভেল নিচের লেভেলকে ব্যালেন্স দিতে পারবে।' : 'Users who joined via your link, and accounts you created. An upper level can give balance to a lower level.'}</p>
     ${canCreate ? `<form onsubmit="doCreateDownline(event)">
       <h3>${LANG === 'bn' ? 'নতুন ডাউনলাইন একাউন্ট বানান' : 'Create a downline account'}</h3>
       <label>${LANG === 'bn' ? 'নাম' : 'Name'}</label><input name="name" required maxlength="60">
       <label>${LANG === 'bn' ? 'ফোন নম্বর বা ইমেইল' : 'Phone number or email'}</label><input name="identifier" required placeholder="01XXXXXXXXX or email">
       <label>PIN (4 digits)</label><input name="pin" required pattern="\\d{4}" maxlength="4" inputmode="numeric" type="password">
-      <label>${LANG === 'bn' ? 'লেভেল' : 'Level'}</label><select name="level">${levels.map((l) => `<option value="${l}">${l}</option>`).join('')}</select>
-      <p class="muted">${LANG === 'bn' ? 'এই একাউন্টের ৳২৯৯ ফি লাগবে না, সাথে সাথে চালু হবে।' : 'No Tk299 fee for this account — it is active at once.'}</p>
+      <label>${LANG === 'bn' ? 'লেভেল' : 'Level'}</label><select name="level">${levels.map((l) => `<option value="${l}">${l.toUpperCase()} — ৳${fees[l]}</option>`).join('')}</select>
+      <p class="muted">${LANG === 'bn' ? 'নতুন একাউন্টের লেভেল ফি (RETAILER ৳' + fees.retailer + ' / DGM ৳' + fees.dgm + ' / HOUSE ৳' + fees.house + ') bKash/Nagad + TrxID দিয়ে জমা দিতে হবে — অ্যাডমিন approve করলে তবেই চালু হবে।' : 'The new account pays its level fee (RETAILER ৳' + fees.retailer + ' / DGM ৳' + fees.dgm + ' / HOUSE ৳' + fees.house + ') via bKash/Nagad + TrxID — it becomes active only after admin approval.'}</p>
+      <label>${LANG === 'bn' ? 'ফি দিয়েছেন কিভাবে' : 'How the fee was paid'}</label><select name="method"><option>bKash</option><option>Nagad</option></select>
+      <label>TrxID (${LANG === 'bn' ? 'লেভেল ফি' : 'level fee'})</label><input name="trxid" required placeholder="e.g. 9HX7K2M4PQ">
       <div class="row"><button type="submit">${LANG === 'bn' ? 'একাউন্ট বানান' : 'Create account'}</button></div>
       <p class="muted" id="dlErr"></p></form><hr>` : ''}
     <h3>${LANG === 'bn' ? 'ডাউনলাইন ইউজার' : 'Downline users'} (${list.length})</h3>
-    ${list.length ? `<table><tr><th>${LANG === 'bn' ? 'নাম' : 'Name'}</th><th>${LANG === 'bn' ? 'লেভেল' : 'Level'}</th><th>${LANG === 'bn' ? 'ব্যালেন্স' : 'Balance'}</th><th></th></tr>${list.map((u) => `<tr><td>${esc(u.name)}<br><span class="muted">${esc(u.phone || u.email || '')}</span></td><td>${esc(u.role)}</td><td>${tk(u.balance)}</td><td>${(LEVEL_RANK[ME.role] || 0) > (LEVEL_RANK[u.role] ?? 0) ? `<button class="small" onclick="giveBalance(${u.id},'${esc(u.name)}')">Give balance</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>'}
+    ${list.length ? `<table><tr><th>${LANG === 'bn' ? 'নাম' : 'Name'}</th><th>${LANG === 'bn' ? 'লেভেল' : 'Level'}</th><th>${LANG === 'bn' ? 'ব্যালেন্স' : 'Balance'}</th><th></th></tr>${list.map((u) => `<tr><td>${esc(u.name)}<br><span class="muted">${esc(u.phone || u.email || '')}</span></td><td>${esc((u.role || '').toUpperCase())}</td><td>${tk(u.balance)}</td><td>${(LEVEL_RANK[ME.role] || 0) > (LEVEL_RANK[u.role] ?? 0) ? `<button class="small" onclick="giveBalance(${u.id},'${esc(u.name)}')">Give balance</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>'}
     <div class="row" style="margin-top:12px"><button class="ghost" onclick="closeModal()">Close</button></div>`);
 }
 async function doCreateDownline(e) {
@@ -509,8 +708,8 @@ async function doCreateDownline(e) {
   const idf = String(f.get('identifier') || '');
   setBusy(e.target, true);
   try {
-    const j = await api('/api/downline', { method: 'POST', body: JSON.stringify({ name: f.get('name'), phone: idf.includes('@') ? '' : idf, email: idf.includes('@') ? idf : '', pin: f.get('pin'), level: f.get('level') }) });
-    closeModal(); alert((LANG === 'bn' ? 'ডাউনলাইন একাউন্ট বানানো হয়েছে! লেভেল: ' : 'Downline account created! Level: ') + j.role); openDownline();
+    const j = await api('/api/downline', { method: 'POST', body: JSON.stringify({ name: f.get('name'), phone: idf.includes('@') ? '' : idf, email: idf.includes('@') ? idf : '', pin: f.get('pin'), level: f.get('level'), method: f.get('method'), trxid: f.get('trxid') }) });
+    closeModal(); alert((LANG === 'bn' ? 'ডাউনলাইন একাউন্ট জমা হয়েছে! লেভেল: ' : 'Downline account submitted! Level: ') + (j.role || '').toUpperCase() + (LANG === 'bn' ? ' — অ্যাডমিন ৳' + j.fee + ' ফি যাচাই করে approve করবেন।' : ' — the admin will approve it after verifying the Tk' + j.fee + ' fee.')); openDownline();
   } catch (err) { setBusy(e.target, false); showFormErr('dlErr', err); }
 }
 function giveBalance(id, name) {
@@ -551,6 +750,9 @@ async function loadAdmin() {
     document.getElementById('usersTabBtn').style.display = ME.role === 'admin' ? '' : 'none';
     document.getElementById('settingsTabBtn').style.display = ME.role === 'admin' ? '' : 'none';
     document.getElementById('servicesTabBtn').style.display = ME.role === 'admin' ? '' : 'none';
+    document.getElementById('bannersTabBtn').style.display = ME.role === 'admin' ? '' : 'none';
+    document.getElementById('helplineTabBtn').style.display = '';
+    document.getElementById('kycTabBtn').style.display = '';
     renderAdminTab();
   } catch (err) { console.error(err); }
 }
@@ -566,7 +768,7 @@ async function renderAdminTab() {
   try {
     if (ADMIN_TAB === 'accounts') {
       const accs = await api('/api/admin/accounts?status=pending');
-      body.innerHTML = `<h3>Pending accounts (${accs.length}) — Tk299 opening fee</h3>` + (accs.length ? `<table><tr><th>User</th><th>Fee</th><th>TrxID</th><th>Referred by</th><th></th></tr>${accs.map((a) => `<tr><td>${esc(a.name)}<br><span class="muted">${esc(a.phone || a.email || '')}</span></td><td>${esc(a.signup_method || '')} — ${tk(a.fee_amount || 299)}</td><td>${esc(a.signup_trxid || '')}</td><td>${esc(a.referrer_name || '—')}</td><td>${ME.role === 'admin' ? `<button class="small" onclick="decideAccount(${a.id},'approve')">Approve</button> <button class="small danger" onclick="decideAccount(${a.id},'reject')">Reject</button>` : '<span class="muted">Admin only</span>'}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
+      body.innerHTML = `<h3>Pending accounts (${accs.length}) — level opening fee</h3>` + (accs.length ? `<table><tr><th>User</th><th>Level</th><th>Fee</th><th>TrxID</th><th>Referred by</th><th></th></tr>${accs.map((a) => `<tr><td>${esc(a.name)}<br><span class="muted">${esc(a.phone || a.email || '')}</span></td><td>${esc((a.role || '').toUpperCase())}</td><td>${esc(a.signup_method || '')} — ${tk(a.fee_amount || 0)}</td><td>${esc(a.signup_trxid || '')}</td><td>${esc(a.referrer_name || '—')}</td><td>${ME.role === 'admin' ? `<button class="small" onclick="decideAccount(${a.id},'approve')">Approve</button> <button class="small danger" onclick="decideAccount(${a.id},'reject')">Reject</button>` : '<span class="muted">Admin only</span>'}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
     } else if (ADMIN_TAB === 'fund') {
       const f = await api('/api/admin/fund');
       body.innerHTML = `<h3>Fund IN (আসবে) — total ${tk(f.fund_in_total ?? f.total)}</h3><p class="muted">${LANG === 'bn' ? 'অফার বিক্রির টাকা এখানে জমা হয়; বাতিল/ফেরত হলে এখান থেকে কমে।' : 'Offer-sale money is collected here; rejected/refunded orders remove it again.'}</p>`
@@ -606,33 +808,66 @@ async function renderAdminTab() {
         ${offers.map((o) => `<tr><td>${esc(o.operator)}</td><td>${esc(o.type)}</td><td>${esc(o.title)}</td><td>${tk(o.price)}</td><td>${o.validity_days ? o.validity_days + 'd' : '—'}</td><td>${o.active ? 'Yes' : 'No'}</td><td><button class="small" onclick="offerForm(${o.id})">Edit</button> <button class="small danger" onclick="deleteOffer(${o.id})">Delete</button></td></tr>`).join('')}</table>`;
     } else if (ADMIN_TAB === 'commissions') {
       const cs = await api('/api/admin/commissions');
-      const rc = await api('/api/admin/reseller-commissions');
+      const daily = PUB?.rules?.daily_commission || '1%';
       body.innerHTML = (ME.role === 'admin' ? `<button onclick="runCommission()">Run daily commission for all users</button>` : '')
-        + `<h3 style="margin-top:14px">Daily commission (1%)</h3>`
-        + (cs.length ? `<table style="margin-top:10px"><tr><th>User</th><th>Date</th><th>Balance before</th><th>Commission</th></tr>${cs.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.commission_date)}</td><td>${tk(c.balance_before)}</td><td>${tk(c.amount)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>')
-        + `<h3 style="margin-top:16px">Reseller commission (downline sales) — total ${tk(rc.total || 0)}</h3><p class="muted">${LANG === 'bn' ? 'ডাউনলাইনের কেউ অফার কিনলে রিসেলার তার লেভেলের হারে কমিশন পায়।' : 'When anyone in a downline buys an offer, the reseller earns commission at their level rate.'}</p>`
-        + (rc.entries && rc.entries.length ? `<table style="margin-top:10px"><tr><th>Date</th><th>Earner</th><th>Level</th><th>Buyer</th><th>Rate /1000</th><th>Amount</th></tr>${rc.entries.map((c) => `<tr><td>${dt(c.created_at)}</td><td>${esc(c.earner_name)}</td><td>${esc(c.level)}</td><td>${esc(c.buyer_name)}</td><td>${esc(c.rate_per_1000)}</td><td>${tk(c.amount)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
+        + `<h3 style="margin-top:14px">Daily commission (${daily})</h3>`
+        + (cs.length ? `<table style="margin-top:10px"><tr><th>User</th><th>Date</th><th>Balance before</th><th>Commission</th></tr>${cs.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.commission_date)}</td><td>${tk(c.balance_before)}</td><td>${tk(c.amount)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
+    } else if (ADMIN_TAB === 'banners') {
+      if (ME.role !== 'admin') { body.innerHTML = '<p>Admin only</p>'; return; }
+      const list = await api('/api/admin/banners');
+      body.innerHTML = `<button onclick="bannerForm()">+ Add Banner</button>
+        <p class="muted" style="margin-top:8px">${LANG === 'bn' ? 'হোম পেজের ব্যানার এখানে বদলাতে পারবেন — ছবি আপলোড করুন, অর্ডার দিন, চালু/বন্ধ করুন। কোনো ব্যানার না থাকলে পুরনো ২টি লেখা-ব্যানার দেখাবে।' : 'Change the home page banners here — upload an image, set the order, turn on/off. With no banners, the two built-in text banners show.'}</p>
+        ${list.length ? `<table style="margin-top:10px"><tr><th>Image</th><th>Title</th><th>Order</th><th>Active</th><th></th></tr>${list.map((b) => `<tr><td><img src="${b.image}" alt="" style="max-width:120px;border-radius:8px"></td><td>${esc(b.title)}</td><td>${b.sort_order}</td><td>${b.active ? 'Yes' : 'No'}</td><td><button class="small" onclick="toggleBanner(${b.id},${!b.active})">${b.active ? 'Hide' : 'Show'}</button> <button class="small danger" onclick="deleteBanner(${b.id})">Delete</button></td></tr>`).join('')}</table>` : '<p class="muted">—</p>'}`;
+    } else if (ADMIN_TAB === 'helpline') {
+      const threads = await api('/api/admin/helpline');
+      body.innerHTML = `<h3>Helpline chats (${threads.length})</h3>`
+        + (threads.length ? `<table><tr><th>User</th><th>Last message</th><th>Date</th><th></th></tr>${threads.map((x) => `<tr><td>${esc(x.name)}<br><span class="muted">${esc(x.phone || x.email || '')}</span></td><td>${esc(x.last_message || '')}</td><td>${dt(x.last_at)}</td><td><button class="small" onclick="openHelpThread(${x.user_id},'${esc(x.name)}')">Open</button></td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
+    } else if (ADMIN_TAB === 'kyc') {
+      const list = await api('/api/admin/kyc?status=pending');
+      body.innerHTML = `<h3>KYC requests — pending (${list.length})</h3>`
+        + (list.length ? list.map((k) => `<div class="card" style="margin-bottom:10px"><p><b>${esc(k.name)}</b> — ${esc(k.phone || k.email || '')} · NID: <b>${esc(k.nid)}</b> · ${dt(k.created_at)}</p>${k.photo ? `<img src="${k.photo}" alt="NID photo" style="max-width:220px;border:1px solid #ddd;border-radius:8px">` : '<p class="muted">No NID photo.</p>'}<div class="row" style="margin-top:8px">${ME.role === 'admin' ? `<button class="small" onclick="decideKyc(${k.id},'approve')">Approve</button> <button class="small danger" onclick="decideKyc(${k.id},'reject')">Reject</button>` : '<span class="muted">Admin only</span>'}</div></div>`).join('') : '<p class="muted">—</p>');
     } else if (ADMIN_TAB === 'users') {
       const users = await api('/api/admin/users');
-      body.innerHTML = `<table><tr><th>Name</th><th>Contact</th><th>Role</th><th>Status</th><th>Balance</th><th></th></tr>${users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.phone || u.email || '')}</td><td>${esc(u.role)}</td><td>${esc(u.status || 'approved')}</td><td>${tk(u.balance)}</td><td>${u.role !== 'admin' ? `<select id="lvl-${u.id}">${['customer', 'moderator', 'retailer', 'dealer', 'dgm', 'house'].map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${r}</option>`).join('')}</select> <button class="small" onclick="setRole(${u.id},document.getElementById('lvl-${u.id}').value)">Set level</button> <button class="small" onclick="adjustBalance(${u.id})">Adjust balance</button> <button class="small danger" onclick="deleteUser(${u.id},'${esc(u.name)}')">Delete</button>` : ''}</td></tr>`).join('')}</table>`;
+      body.innerHTML = `<table><tr><th>Name</th><th>Contact</th><th>Role</th><th>Status</th><th>Balance</th><th></th></tr>${users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.phone || u.email || '')}</td><td>${esc((u.role || '').toUpperCase())}</td><td>${esc(u.status || 'approved')}</td><td>${tk(u.balance)}</td><td>${u.role !== 'admin' ? `<select id="lvl-${u.id}">${['retailer', 'dgm', 'house', 'moderator'].map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${r.toUpperCase()}</option>`).join('')}</select> <button class="small" onclick="setRole(${u.id},document.getElementById('lvl-${u.id}').value)">Set level</button> <button class="small" onclick="adjustBalance(${u.id})">Adjust balance</button> <button class="small danger" onclick="deleteUser(${u.id},'${esc(u.name)}')">Delete</button>` : ''}</td></tr>`).join('')}</table>`;
     } else if (ADMIN_TAB === 'settings') {
       const s = await api('/api/admin/settings');
       body.innerHTML = `<form onsubmit="saveSettings(event)">
+        <h3>Numbers</h3>
         <label>Payment number (bKash/Nagad) — shown to customers for deposits</label>
         <input name="payment_number" value="${esc(s.payment_number)}" required pattern="01[3-9][0-9]{8}">
+        <label>Contact number — shown on About / Helpline / Forgot PIN</label>
+        <input name="contact_phone" value="${esc(s.contact_phone)}" required pattern="01[3-9][0-9]{8}">
         <label>Payment methods (comma separated)</label>
         <input name="payment_methods" value="${esc(s.payment_methods)}">
+        <h3 style="margin-top:14px">Rules — change these and the whole app follows</h3>
+        <div class="row">
+          <label style="flex:1">Daily commission %<input name="daily_commission_percent" type="number" min="0" max="100" step="0.01" value="${esc(s.daily_commission_percent ?? 1)}"></label>
+          <label style="flex:1">Instant deposit bonus %<input name="instant_bonus_percent" type="number" min="0" max="100" step="0.01" value="${esc(s.instant_bonus_percent ?? 1)}"></label>
+          <label style="flex:1">Referral bonus (৳)<input name="referral_bonus" type="number" min="0" max="10000" value="${esc(s.referral_bonus ?? 20)}"></label>
+        </div>
+        <div class="row">
+          <label style="flex:1">Minimum withdrawal (৳)<input name="min_withdraw" type="number" min="1" max="100000" value="${esc(s.min_withdraw ?? 500)}"></label>
+          <label style="flex:1">Withdrawal charge %<input name="withdraw_charge_percent" type="number" min="0" max="100" step="0.01" value="${esc(s.withdraw_charge_percent ?? 5)}"></label>
+        </div>
+        <label>Level fees — RETAILER / DGM / HOUSE (৳)</label>
+        <div class="row">
+          <label style="flex:1">RETAILER<input name="level_fee_retailer" type="number" min="0" max="100000" value="${esc(s.level_fee_retailer ?? 199)}"></label>
+          <label style="flex:1">DGM<input name="level_fee_dgm" type="number" min="0" max="100000" value="${esc(s.level_fee_dgm ?? 249)}"></label>
+          <label style="flex:1">HOUSE<input name="level_fee_house" type="number" min="0" max="100000" value="${esc(s.level_fee_house ?? 299)}"></label>
+        </div>
+        <h3 style="margin-top:14px">Texts</h3>
+        <label>Home ticker — English</label>
+        <textarea name="ticker_en" rows="2">${esc(s.ticker_en || '')}</textarea>
+        <label>Home ticker — Bangla</label>
+        <textarea name="ticker_bn" rows="2">${esc(s.ticker_bn || '')}</textarea>
+        <label>App About text — English</label>
+        <textarea name="about_en" rows="3">${esc(s.about_en || '')}</textarea>
+        <label>App About text — Bangla</label>
+        <textarea name="about_bn" rows="3">${esc(s.about_bn || '')}</textarea>
         <label>App About notice — English ("How it works")</label>
         <textarea name="notice_en" rows="6">${esc(s.notice_en || '')}</textarea>
         <label>App About notice — Bangla ("কীভাবে কাজ করে")</label>
         <textarea name="notice_bn" rows="6">${esc(s.notice_bn || '')}</textarea>
-        <label>Reseller commission per Tk1000 of downline sales — Retailer / Dealer / DGM / House</label>
-        <div class="row">
-          <label style="flex:1">Retailer<input name="rate_retailer" type="number" min="0" max="1000" value="${esc(s.commission_rates ? s.commission_rates.retailer : 28)}"></label>
-          <label style="flex:1">Dealer<input name="rate_dealer" type="number" min="0" max="1000" value="${esc(s.commission_rates ? s.commission_rates.dealer : 30)}"></label>
-          <label style="flex:1">DGM<input name="rate_dgm" type="number" min="0" max="1000" value="${esc(s.commission_rates ? s.commission_rates.dgm : 33)}"></label>
-          <label style="flex:1">House<input name="rate_house" type="number" min="0" max="1000" value="${esc(s.commission_rates ? s.commission_rates.house : 36)}"></label>
-        </div>
         <div class="row" style="margin-top:12px"><button type="submit">Save settings</button></div></form>
         <hr><h3>Change admin PIN</h3>
         <form onsubmit="changePin(event)">
@@ -733,11 +968,11 @@ function offerForm(id) {
   showModal(`<h3>${id ? 'Edit offer' : 'Add offer'}</h3>
     <form onsubmit="saveOffer(event,${id || 'null'})">
       <label>Operator</label><select name="operator">${['All', ...(PUB?.operators || [])].map((x) => `<option>${esc(x)}</option>`).join('')}</select>
-      <label>Type</label><select name="type"><option value="recharge">Recharge</option><option value="internet">Internet</option><option value="sms">SMS</option><option value="minute">Minute</option><option value="drive">Drive</option><option value="combo">Combo</option></select>
+      <label>Type</label><select name="type"><option value="recharge">Recharge</option><option value="internet">Internet</option><option value="sms">SMS</option><option value="minute">Minute</option><option value="drive">Drive</option><option value="combo">Combo</option><option value="callrate">callRate</option></select>
       <label>Title (English)</label><input name="title" required maxlength="80">
       <label>Title (Bangla)</label><input name="title_bn">
       <label>Description</label><input name="description">
-      <label>Price (৳)</label><input name="price" type="number" min="1" required>
+      <label>Price (৳)</label><input name="price" type="number" min="0.01" step="0.01" required>
       <label>Validity (days, 0 = none)</label><input name="validity_days" type="number" min="0" max="365" value="0">
       <label>Details</label><input name="details" placeholder="e.g. 10GB data, 7 days">
       <div class="row" style="margin-top:12px"><button type="submit">Save</button><button type="button" class="ghost" onclick="closeModal()">Cancel</button></div>
@@ -786,8 +1021,75 @@ async function doAdjust(e, id) {
 async function saveSettings(e) {
   e.preventDefault();
   const f = new FormData(e.target);
-  await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ payment_number: f.get('payment_number'), payment_methods: f.get('payment_methods'), notice_en: f.get('notice_en'), notice_bn: f.get('notice_bn'), commission_rates: { retailer: Number(f.get('rate_retailer')), dealer: Number(f.get('rate_dealer')), dgm: Number(f.get('rate_dgm')), house: Number(f.get('rate_house')) } }) });
+  await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({
+    payment_number: f.get('payment_number'), payment_methods: f.get('payment_methods'),
+    contact_phone: f.get('contact_phone'),
+    ticker_en: f.get('ticker_en'), ticker_bn: f.get('ticker_bn'),
+    about_en: f.get('about_en'), about_bn: f.get('about_bn'),
+    notice_en: f.get('notice_en'), notice_bn: f.get('notice_bn'),
+    referral_bonus: Number(f.get('referral_bonus')),
+    daily_commission_percent: Number(f.get('daily_commission_percent')),
+    instant_bonus_percent: Number(f.get('instant_bonus_percent')),
+    min_withdraw: Number(f.get('min_withdraw')),
+    withdraw_charge_percent: Number(f.get('withdraw_charge_percent')),
+    level_fee_retailer: Number(f.get('level_fee_retailer')),
+    level_fee_dgm: Number(f.get('level_fee_dgm')),
+    level_fee_house: Number(f.get('level_fee_house')),
+  }) });
   alert('Settings saved.'); loadAdmin(); await loadPublic();
+}
+// v1.6: banner management (admin only).
+function bannerForm() {
+  showModal(`<h3>Add banner</h3>
+    <form onsubmit="saveBanner(event)">
+      <label>Title</label><input name="title" required maxlength="120">
+      <label>Banner image (PNG/JPG/WebP, max 600 KB)</label><input name="image" type="file" accept="image/jpeg,image/png,image/webp" required>
+      <label>Order (sort)</label><input name="sort_order" type="number" value="0">
+      <div class="row" style="margin-top:12px"><button type="submit">Upload banner</button><button type="button" class="ghost" onclick="closeModal()">Cancel</button></div>
+      <p class="muted" id="bnErr"></p></form>`);
+}
+async function saveBanner(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  setBusy(e.target, true);
+  try {
+    const img = await readPhotoFile(e.target.image);
+    await api('/api/admin/banners', { method: 'POST', body: JSON.stringify({ title: f.get('title'), image: img, sort_order: Number(f.get('sort_order')) }) });
+    closeModal(); loadAdmin(); await loadPublic();
+  } catch (err) { setBusy(e.target, false); showFormErr('bnErr', err); }
+}
+async function toggleBanner(id, active) {
+  await api('/api/admin/banners/' + id, { method: 'PUT', body: JSON.stringify({ active }) });
+  loadAdmin(); await loadPublic();
+}
+async function deleteBanner(id) {
+  confirmDlg('Delete this banner?', 'Delete', async () => {
+    await api('/api/admin/banners/' + id, { method: 'DELETE' }); loadAdmin(); await loadPublic();
+  });
+}
+// v1.6: Helpline threads (staff reply) and KYC decisions (admin).
+async function openHelpThread(userId, name) {
+  const msgs = await api('/api/admin/helpline/' + userId);
+  showModal(`<h3>Helpline — ${esc(name)}</h3>
+    <div class="chatlog">${msgs.length ? msgs.map((m) => `<div class="chatmsg ${m.sender === 'admin' ? 'me' : 'them'}">${esc(m.message)}<br><span style="font-size:11px;opacity:.7">${dt(m.created_at)}</span></div>`).join('') : '<p class="muted">—</p>'}</div>
+    <form onsubmit="sendHelpReply(event,${userId})">
+      <input name="message" required maxlength="2000" placeholder="Write a reply...">
+      <div class="row" style="margin-top:8px"><button type="submit">Send reply</button><button type="button" class="ghost" onclick="closeModal()">Close</button></div>
+      <p class="muted" id="hrErr"></p></form>`);
+}
+async function sendHelpReply(e, userId) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  setBusy(e.target, true);
+  try {
+    await api('/api/admin/helpline/' + userId, { method: 'POST', body: JSON.stringify({ message: f.get('message') }) });
+    closeModal(); loadAdmin();
+  } catch (err) { setBusy(e.target, false); showFormErr('hrErr', err); }
+}
+async function decideKyc(id, action) {
+  await api('/api/admin/kyc/' + id + '/' + action, { method: 'POST' });
+  alert(action === 'approve' ? 'KYC approved.' : 'KYC rejected.');
+  loadAdmin();
 }
 async function changePin(e) {
   e.preventDefault();
@@ -800,6 +1102,7 @@ async function changePin(e) {
 async function loadPublic() {
   PUB = await api('/api/public');
   OFFERS = PUB.offers;
+  renderBanners();
 }
 (async function boot() {
   applyLang();
