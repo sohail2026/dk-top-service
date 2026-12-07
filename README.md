@@ -106,6 +106,18 @@ Owner: Tahsan Ahmad Sohel · Contact: 01833990407 · Dhaka, Bangladesh
   Helpline; Bill Payment is reached from inside the Mobile Recharge
   view. Operator logos still show in the recharge form and on
   drive/internet offer cards.
+- **v1.4.2 — green 3D colour theme (user-approved design preview):**
+  replaced the flat pink theme (#d81e6e) with the approved glossy
+  green 3D theme — header gradient deep emerald → bright green →
+  teal with a glossy shine, gold ticker strip, glossy 3D menu tiles
+  (each tile its own gradient: gold, teal, lime, emerald, orange,
+  deep green, turquoise), glossy green + gold promo banners, dark
+  green bottom nav. Manifest theme colour is now emerald #047857.
+  The DR logo and all 4 icons were regenerated in the same green 3D
+  style (white 3D "DR" + yellow lightning bolt). No layout, text,
+  rule or feature changed — clean home, tiles, rules (daily 1%,
+  instant 1%, referral ৳20) and all v1.4.1 features are exactly as
+  before.
 - **Withdraw:** minimum **Tk500**, **5% charge** (withdraw Tk1000,
   receive Tk950). Admin approves (money sent manually) or rejects
   (full refund).

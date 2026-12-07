@@ -526,7 +526,7 @@ async function integration() {
     assert.strictEqual(man.short_name, 'Digital Recharge');
     assert.strictEqual(man.display, 'standalone');
     assert.strictEqual(man.start_url, '/');
-    assert.strictEqual(man.theme_color, '#d81e6e');
+    assert.strictEqual(man.theme_color, '#047857');
     assert.ok(Array.isArray(man.icons) && man.icons.length >= 3);
     assert.ok(man.icons.some((i) => i.sizes === '192x192'));
     assert.ok(man.icons.some((i) => i.sizes === '512x512' && i.purpose === 'any'));
@@ -545,7 +545,7 @@ async function integration() {
     assert.strictEqual(r.status, 200);
     assert.ok(r.contentType.includes('javascript'), r.contentType);
     const js = r.buf.toString();
-    assert.ok(js.includes('digital-recharge-v1.4.1'), 'versioned cache name missing');
+    assert.ok(js.includes('digital-recharge-v1.4.2'), 'versioned cache name missing');
     assert.ok(js.includes("startsWith('/api/')"), 'API bypass missing');
     assert.ok(js.includes("'/index.html'"), 'offline shell fallback missing');
   });
@@ -555,7 +555,7 @@ async function integration() {
     const html = home.buf.toString();
     assert.ok(html.includes('rel="manifest"'), 'manifest link missing');
     assert.ok(html.includes('manifest.webmanifest'), 'manifest href missing');
-    assert.ok(html.includes('name="theme-color" content="#d81e6e"'), 'theme-color missing');
+    assert.ok(html.includes('name="theme-color" content="#047857"'), 'theme-color missing');
     assert.ok(html.includes('rel="apple-touch-icon"'), 'apple touch icon missing');
     assert.ok(html.includes('id="installBtn"'), 'Install button missing');
   });
@@ -690,7 +690,48 @@ async function integration() {
     const about = js.slice(js.indexOf('function openAbout'), js.indexOf('function showForgotPin'));
     assert.ok(about.includes("t('rulesTitle')"), 'About page missing How-it-works heading');
     assert.ok(about.includes('PUB.notice'), 'About page missing the admin-editable notice');
-    assert.ok(about.includes('version 1.4.1'), 'About page version not bumped to 1.4.1');
+    assert.ok(about.includes('version 1.4.2'), 'About page version not bumped to 1.4.2');
+  });
+
+  // ---- v1.4.2 green 3D colour theme (user-approved preview) ----
+  await icheck('v1.4.2: no pink remains in the served front-end; green 3D theme applied', async () => {
+    const css = await callRaw(null, '/style.css');
+    assert.strictEqual(css.status, 200);
+    const cs = css.buf.toString();
+    for (const pink of ['#d81e6e', '#f06292', '#a3124f', '#7a0e3e', '#8e24aa', '#4d0a2c', '#fbd9e8', '#fdf2f7', '#fde7f1', '#ffe3f0', '#f3c6da', '#ecc9da']) {
+      assert.ok(!cs.toLowerCase().includes(pink), 'pink value still in style.css: ' + pink);
+    }
+    // approved design: emerald->teal header gradient, gold ticker, glossy 3D tiles, dark green bottom nav
+    assert.ok(cs.includes('linear-gradient(135deg,#065f46'), 'emerald header gradient missing');
+    assert.ok(cs.includes('linear-gradient(90deg,#f59e0b'), 'gold ticker strip missing');
+    assert.ok(cs.includes('.tiles .tile:nth-child(1){background:linear-gradient(135deg,#f59e0b,#fbbf24)}'), 'tile 1 gold gradient missing');
+    assert.ok(cs.includes('.tiles .tile:nth-child(4){background:linear-gradient(135deg,#047857,#10b981)}'), 'tile 4 emerald gradient missing');
+    assert.ok(cs.includes('linear-gradient(180deg,#065f46,#052e22)'), 'dark green bottom nav missing');
+    assert.ok(cs.includes('.banner.b1{background:linear-gradient(135deg,#059669,#10b981)}'), 'green banner 1 missing');
+    assert.ok(cs.includes('.banner.b2{background:linear-gradient(135deg,#d97706,#fbbf24)}'), 'gold banner 2 missing');
+    const home = await callRaw(null, '/');
+    const html = home.buf.toString();
+    assert.ok(!html.includes('#d81e6e'), 'pink theme-color still in home HTML');
+    assert.ok(html.includes('name="theme-color" content="#047857"'), 'emerald theme-color missing');
+    const man = JSON.parse((await callRaw(null, '/manifest.webmanifest')).buf.toString());
+    assert.strictEqual(man.theme_color, '#047857', 'manifest theme not emerald');
+    assert.strictEqual(man.background_color, '#f0fdf4', 'manifest background not light green');
+  });
+  await icheck('v1.4.2: clean home + rules intact under the green theme (7 tiles, 2 banners, our 1%/৳20 rules)', async () => {
+    const home = await callRaw(null, '/');
+    const html = home.buf.toString();
+    const tiles = (html.match(/class="tile"/g) || []).length;
+    assert.strictEqual(tiles, 7, 'expected 7 menu tiles, got ' + tiles);
+    const banners = (html.match(/class="banner b/g) || []).length;
+    assert.strictEqual(banners, 2, 'expected 2 promo banners, got ' + banners);
+    assert.ok(html.includes('id="bnHome"') && html.includes('id="bnHistory"') && html.includes('id="bnHelpline"') && html.includes('id="bnProfile"'), 'bottom nav missing an item');
+    assert.ok(html.includes('Daily 1% commission'), 'banner 1 lost our daily 1% rule');
+    assert.ok(html.includes('৳20'), 'banner 2 lost our ৳20 referral rule');
+    assert.ok(!html.includes('30 taka per 1000') && !html.includes('100 টাকা বোনাস'), 'their rules leaked in');
+    // no placeholder texts from the design preview image
+    const js = (await callRaw(null, '/app.js')).buf.toString();
+    assert.ok(!js.includes('10% Extra Cashback') && !js.includes('Refer & Earn ₹100'), 'preview placeholder text leaked into the app');
+    assert.ok(!js.includes('₹'), 'rupee sign from preview leaked into the app');
   });
 
   server.close();

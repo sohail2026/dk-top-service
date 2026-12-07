@@ -2,8 +2,8 @@
 // Digital Recharge — telecom recharge & offers web app
 // Owner: Tahsan Ahmad Sohel | Contact: 01833990407
 // Stack: Node.js + Express + PostgreSQL (Neon free tier)
-// Modelled on topservicebd.com (same sections, BLUE theme instead
-// of their pink). Customers register by phone + 4-digit PIN, add
+// Modelled on topservicebd.com (same sections, GREEN 3D theme
+// instead of their pink). Customers register by phone + 4-digit PIN, add
 // money via bKash/Nagad + TrxID (admin approves), order recharge /
 // internet / minute / SMS offers, pay from wallet. Admin fulfils
 // orders MANUALLY — there is no real telecom recharge API.
