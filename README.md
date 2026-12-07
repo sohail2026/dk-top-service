@@ -118,6 +118,29 @@ Owner: Tahsan Ahmad Sohel · Contact: 01833990407 · Dhaka, Bangladesh
   rule or feature changed — clean home, tiles, rules (daily 1%,
   instant 1%, referral ৳20) and all v1.4.1 features are exactly as
   before.
+- **v1.5 — reseller levels (2026-12-07):** everyone still registers the
+  same way (Tk299 fee, admin approves → Customer; no separate reseller
+  registration). The admin changes any user **immediately** to
+  Retailer / Dealer / DGM / House from Admin → Users (level dropdown +
+  "Set level"). Hierarchy: Admin > House > DGM > Dealer > Retailer >
+  Customer. A reseller's downline is the users who joined via their
+  referral link, plus accounts they created (Profile → Downline):
+  House can create DGM/Dealer/Retailer, DGM can create Dealer/Retailer,
+  Dealer can create Retailer, Retailer creates none. A created downline
+  account skips the Tk299 fee and admin approval (the creating reseller
+  vouches for it). An upper level can **give balance** to a lower level
+  (Downline → "Give balance"). On every downline sale, each reseller up
+  the chain earns commission at their own level rate per Tk1000 —
+  defaults Retailer 28, Dealer 30, DGM 33, House 36, **admin-editable**
+  in Admin → Settings; the earnings show in Admin → Commissions
+  ("Reseller commission") and in each reseller's wallet transactions.
+  Resellers keep all customer rules (daily 1%, instant 1%, referral
+  Tk20) and **can buy offers** — only admin/moderator staff cannot.
+  Drive offer cards now show the operator logo: the three seeded drive
+  offers carry real operators (Drive Pack 5GB — Grameenphone, Drive
+  Combo 10GB + 200 Min — Robi, Drive Special 20GB — Banglalink); the
+  admin sets the operator when adding/editing any offer, and offers
+  with no specific operator keep the "All" badge.
 - **Withdraw:** minimum **Tk500**, **5% charge** (withdraw Tk1000,
   receive Tk950). Admin approves (money sent manually) or rejects
   (full refund).
@@ -147,6 +170,7 @@ Owner: Tahsan Ahmad Sohel · Contact: 01833990407 · Dhaka, Bangladesh
 | Withdrawal charge | 5% |
 | Fund IN (offer sales) | added on every order; removed on refund |
 | Fund OUT (admin payouts) | added when an order is completed or a withdrawal approved |
+| Reseller commission per Tk1000 (v1.5, admin-editable) | Retailer 28, Dealer 30, DGM 33, House 36 — each upline earns their own rate on a downline sale |
 | Bill-paper photo | JPG/PNG/WebP, max 600 KB |
 
 ⚠️ **The 1% daily commission is the owner's choice and is not

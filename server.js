@@ -23,6 +23,26 @@
 //     withdrawal. The admin wallet is a SINGLE wallet (the admin
 //     user's own balance); staff (admin/moderator) cannot buy offers.
 //   - Minimum withdrawal Tk500, 5% charge.
+// Reseller levels (v1.5, owner-confirmed 2026-12-07):
+//   - Everyone registers the SAME way (Tk299 fee, admin approves) and
+//     becomes a Customer. NO separate reseller registration.
+//   - The admin changes any user immediately to Retailer / Dealer /
+//     DGM / House from the Admin Panel (Sohel decides who gets which).
+//   - Hierarchy: Admin > House > DGM > Dealer > Retailer > Customer.
+//     A reseller's downline is the users who registered via their
+//     referral link (referred_by) or were created by them: House can
+//     create DGM/Dealer/Retailer, DGM can create Dealer/Retailer,
+//     Dealer can create Retailer, Retailer creates none.
+//   - An upper level can give balance to a lower level (transfer).
+//   - A reseller earns commission on every downline sale: their own
+//     level rate per Tk1000, and each upline above them earns their own
+//     rate too (upline share up the chain). Rates are admin-editable
+//     (settings rate_retailer/dealer/dgm/house; defaults 28/30/33/36).
+//   - Resellers keep all customer rules (daily 1%, instant 1%,
+//     referral Tk20) and CAN buy offers — only admin/moderator staff
+//     cannot buy. A downline account created by a reseller skips the
+//     Tk299 fee and admin approval (the creating reseller vouches for
+//     it); the admin can still demote or delete it at any time.
 // Admin account is seeded from ADMIN_EMAIL + ADMIN_PIN (env vars).
 // The PIN value is NEVER written in this repo — it is hashed with
 // bcrypt at startup from the environment only.
@@ -49,6 +69,13 @@ const INSTANT_BONUS_RATE = 0.01;    // 1% instant bonus on every approved deposi
 const SIGNUP_FEE = 299;             // account-opening fee, paid at registration, NOT wallet credit
 const MIN_WITHDRAW = 500;
 const WITHDRAW_CHARGE_RATE = 0.05;  // 5%
+// v1.5: reseller levels + commission per Tk1000 of downline sales.
+// Moderator is staff and sits OUTSIDE the sales hierarchy (rank 0 here
+// only so rank lookups never crash — transfers/downline creation refuse
+// moderators explicitly).
+const RESELLER_LEVELS = ['retailer', 'dealer', 'dgm', 'house'];
+const LEVEL_RANK = { customer: 0, moderator: 0, retailer: 1, dealer: 2, dgm: 3, house: 4, admin: 5 };
+const DEFAULT_COMMISSION_RATES = { retailer: 28, dealer: 30, dgm: 33, house: 36 };
 
 const OPERATORS = ['Grameenphone', 'Banglalink', 'Robi', 'Airtel', 'Teletalk', 'Skitto', 'Ryze', 'Cirkle', 'Brilliant'];
 const OFFER_TYPES = ['recharge', 'internet', 'sms', 'minute', 'drive', 'combo'];
@@ -94,6 +121,30 @@ function makeReferralCode() {
   for (let i = 0; i < 6; i++) code += chars[crypto.randomInt(chars.length)];
   return code;
 }
+// v1.5: reseller commission on one downline sale — the earner's own
+// level rate per Tk1000 of the sale price, rounded to 2 decimals.
+function calcResellerCommission(price, ratePer1000) {
+  if (!price || price <= 0 || !ratePer1000 || ratePer1000 <= 0) return 0;
+  return Math.round(price * ratePer1000 / 1000 * 100) / 100;
+}
+// v1.5: who can create a downline account at which level. The creator's
+// level must be strictly higher than the created level; Retailer and
+// below (customer, moderator) create none. Admin can create any level.
+function canCreateDownline(creatorRole, targetLevel) {
+  if (!RESELLER_LEVELS.includes(targetLevel)) return false;
+  const creator = LEVEL_RANK[creatorRole];
+  if (creator === undefined) return false;
+  return creator > LEVEL_RANK[targetLevel];
+}
+// v1.5: who can give balance to whom. The giver's level must be
+// strictly higher than the receiver's; moderators are outside the
+// hierarchy and never transfer.
+function canTransfer(fromRole, toRole) {
+  if (fromRole === 'moderator' || toRole === 'moderator') return false;
+  const from = LEVEL_RANK[fromRole], to = LEVEL_RANK[toRole];
+  if (from === undefined || to === undefined) return false;
+  return from > to;
+}
 function dhakaDate() {
   // YYYY-MM-DD in Asia/Dhaka (UTC+6)
   return new Date(Date.now() + 6 * 3600 * 1000).toISOString().slice(0, 10);
@@ -132,10 +183,12 @@ const SEED_OFFERS = [
   { operator: 'All', type: 'minute', title: '500 Minutes', title_bn: '৫০০ মিনিট', description: '500 voice minutes for 30 days', price: 199, validity_days: 30, details: '500 minutes, 30 days' },
   { operator: 'All', type: 'minute', title: 'Unlimited Calls', title_bn: 'আনলিমিটেড কল', description: 'Unlimited on-net calls for 30 days', price: 349, validity_days: 30, details: 'Unlimited calls, 30 days' },
   // drive & combo (v1.2.1: these were missing from the original seed, so
-  // the Drive service detail view was empty — see the migration below)
-  { operator: 'All', type: 'drive', title: 'Drive Pack 5GB', title_bn: 'ড্রাইভ প্যাক ৫ জিবি', description: '5GB drive data pack, all operators', price: 99, validity_days: 7, details: '5GB data, 7 days' },
-  { operator: 'All', type: 'combo', title: 'Drive Combo 10GB + 200 Min', title_bn: 'ড্রাইভ কম্বো ১০ জিবি + ২০০ মিনিট', description: '10GB data + 200 voice minutes combo pack', price: 199, validity_days: 30, details: '10GB data + 200 minutes, 30 days' },
-  { operator: 'All', type: 'drive', title: 'Drive Special 20GB', title_bn: 'ড্রাইভ স্পেশাল ২০ জিবি', description: '20GB drive data pack, all operators', price: 299, validity_days: 30, details: '20GB data, 30 days' },
+  // the Drive service detail view was empty — see the migration below).
+  // v1.5: each drive offer carries a real operator, so its card shows
+  // the operator logo instead of the "All" badge.
+  { operator: 'Grameenphone', type: 'drive', title: 'Drive Pack 5GB', title_bn: 'ড্রাইভ প্যাক ৫ জিবি', description: '5GB drive data pack — Grameenphone', price: 99, validity_days: 7, details: '5GB data, 7 days' },
+  { operator: 'Robi', type: 'combo', title: 'Drive Combo 10GB + 200 Min', title_bn: 'ড্রাইভ কম্বো ১০ জিবি + ২০০ মিনিট', description: '10GB data + 200 voice minutes combo pack — Robi', price: 199, validity_days: 30, details: '10GB data + 200 minutes, 30 days' },
+  { operator: 'Banglalink', type: 'drive', title: 'Drive Special 20GB', title_bn: 'ড্রাইভ স্পেশাল ২০ জিবি', description: '20GB drive data pack — Banglalink', price: 299, validity_days: 30, details: '20GB data, 30 days' },
 ];
 
 async function initDb() {
@@ -293,6 +346,19 @@ CREATE INDEX IF NOT EXISTS payout_entries_idx ON payout_entries (created_at);
 CREATE INDEX IF NOT EXISTS transactions_user_idx ON transactions (user_id, created_at);
 CREATE INDEX IF NOT EXISTS orders_user_idx ON orders (user_id, created_at);
 CREATE INDEX IF NOT EXISTS fund_entries_idx ON fund_entries (created_at);
+-- v1.5: reseller commission earned on a downline sale — one row per
+-- earner per order (each upline earns their own level rate).
+CREATE TABLE IF NOT EXISTS reseller_commissions (
+  id SERIAL PRIMARY KEY,
+  order_id INTEGER REFERENCES orders(id),
+  buyer_id INTEGER NOT NULL REFERENCES users(id),
+  earner_id INTEGER NOT NULL REFERENCES users(id),
+  level TEXT NOT NULL,
+  rate_per_1000 NUMERIC(8,2) NOT NULL,
+  amount NUMERIC(12,2) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS reseller_commissions_earner_idx ON reseller_commissions (earner_id, created_at);
 `);
 
   // v1.1 migration: add the new columns to a v1.0 database (no-ops on a
@@ -370,6 +436,21 @@ CREATE INDEX IF NOT EXISTS fund_entries_idx ON fund_entries (created_at);
       );
     }
     console.log('Seeded', SEED_SERVICES.length, 'services.');
+  }
+  // v1.5 migration: the seeded drive offers were 'All' (their cards
+  // showed the "All" badge). Give them real operators so the cards show
+  // the operator logo. Only touches rows still on 'All' — an admin-set
+  // operator is never overwritten. Idempotent.
+  await pool.query("UPDATE offers SET operator='Grameenphone', description='5GB drive data pack — Grameenphone' WHERE title='Drive Pack 5GB' AND operator='All'");
+  await pool.query("UPDATE offers SET operator='Robi', description='10GB data + 200 voice minutes combo pack — Robi' WHERE title='Drive Combo 10GB + 200 Min' AND operator='All'");
+  await pool.query("UPDATE offers SET operator='Banglalink', description='20GB drive data pack — Banglalink' WHERE title='Drive Special 20GB' AND operator='All'");
+  // v1.5: reseller commission rates per Tk1000 of downline sales
+  // (admin-editable in Settings; the seed only fills missing keys).
+  for (const [lvl, rate] of Object.entries(DEFAULT_COMMISSION_RATES)) {
+    await pool.query(
+      "INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING",
+      ['rate_' + lvl, String(rate)]
+    );
   }
   await pool.query(
     "INSERT INTO settings (key, value) VALUES ('notice_en', $1) ON CONFLICT (key) DO NOTHING",
@@ -471,6 +552,18 @@ async function getSetting(key) {
   const r = await pool.query('SELECT value FROM settings WHERE key = $1', [key]);
   return r.rows.length ? r.rows[0].value : null;
 }
+// v1.5: reseller commission rates per Tk1000 (admin-editable settings;
+// missing or invalid values fall back to the defaults).
+async function getCommissionRates() {
+  const rates = { ...DEFAULT_COMMISSION_RATES };
+  for (const lvl of RESELLER_LEVELS) {
+    const v = await getSetting('rate_' + lvl);
+    if (v === null) continue;
+    const n = Number(v);
+    if (Number.isFinite(n) && n >= 0 && n <= 1000) rates[lvl] = n;
+  }
+  return rates;
+}
 function publicUser(u) {
   return { id: u.id, name: u.name, phone: u.phone || null, email: u.email || null, role: u.role, status: u.status || 'approved', balance: Number(u.balance), bonus_balance: Number(u.bonus_balance || 0), referral_code: u.referral_code || null };
 }
@@ -543,9 +636,11 @@ function staffOnly(req, res, next) {
   next();
 }
 // v1.2: only customers can place orders — staff (admin/moderator)
-// cannot buy offers.
-function customerOnly(req, res, next) {
-  if (req.user.role !== 'customer') return res.status(403).json({ error: 'Staff accounts cannot buy offers' });
+// cannot buy offers. v1.5: resellers (retailer/dealer/dgm/house) CAN
+// buy offers too — they sell them on to their own customers. Only
+// admin/moderator staff cannot buy.
+function buyerOnly(req, res, next) {
+  if (req.user.role !== 'customer' && !RESELLER_LEVELS.includes(req.user.role)) return res.status(403).json({ error: 'Staff accounts cannot buy offers' });
   next();
 }
 
@@ -566,6 +661,7 @@ app.get('/api/public', ah(async (req, res) => {
       instant_bonus: '1% on every approved deposit',
       signup_fee: SIGNUP_FEE,
       min_withdraw: MIN_WITHDRAW, withdraw_charge: '5%',
+      reseller_commission_per_1000: await getCommissionRates(),
     },
   });
 }));
@@ -699,6 +795,104 @@ app.get('/api/referral', auth, ah(async (req, res) => {
   res.json({ referral_code: me.rows[0].referral_code, bonus: REFERRAL_BONUS, referrals: refs.rows });
 }));
 
+// ---------------- v1.5: reseller downline ----------------
+// A reseller's downline is the users who registered via their referral
+// link (referred_by) plus accounts they created directly below them.
+// House can create DGM/Dealer/Retailer, DGM can create Dealer/Retailer,
+// Dealer can create Retailer, Retailer creates none. A created downline
+// account skips the Tk299 fee and admin approval — the creating reseller
+// vouches for it (the admin can still demote or delete it any time).
+app.get('/api/downline', auth, ah(async (req, res) => {
+  if (req.user.role === 'moderator') return res.status(403).json({ error: 'Moderators are not in the reseller hierarchy' });
+  if (req.user.role === 'admin') {
+    const r = await pool.query(
+      'SELECT id, name, phone, email, role, status, balance, referred_by, created_at FROM users WHERE role = ANY($1) ORDER BY id ASC',
+      [RESELLER_LEVELS]
+    );
+    return res.json(r.rows);
+  }
+  const r = await pool.query(
+    'SELECT id, name, phone, email, role, status, balance, created_at FROM users WHERE referred_by = $1 ORDER BY id ASC',
+    [req.user.id]
+  );
+  res.json(r.rows);
+}));
+
+app.post('/api/downline', auth, ah(async (req, res) => {
+  const role = req.user.role;
+  const level = req.body.level;
+  if (!['admin', 'house', 'dgm', 'dealer'].includes(role)) {
+    return res.status(403).json({ error: 'Only House, DGM or Dealer accounts can create downline accounts' });
+  }
+  if (!canCreateDownline(role, level)) {
+    return res.status(403).json({ error: 'You can only create accounts below your own level' });
+  }
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  const phone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const pin = req.body.pin;
+  if (!name || name.length > 60) return res.status(400).json({ error: 'Enter a valid name' });
+  if (!phone && !email) return res.status(400).json({ error: 'Give a mobile number or an email' });
+  if (phone && !validPhone(phone)) return res.status(400).json({ error: 'Enter a valid mobile number (01XXXXXXXXX)' });
+  if (email && !validEmail(email)) return res.status(400).json({ error: 'Enter a valid email address' });
+  if (!validPin(pin)) return res.status(400).json({ error: 'Enter a 4-digit PIN' });
+  if (phone) {
+    const e = await pool.query('SELECT id FROM users WHERE phone = $1', [phone]);
+    if (e.rows.length) return res.status(409).json({ error: 'An account already exists with this number' });
+  }
+  if (email) {
+    const e = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
+    if (e.rows.length) return res.status(409).json({ error: 'An account already exists with this email' });
+  }
+  const id = await withTx(async (client) => {
+    let code = makeReferralCode();
+    for (let i = 0; i < 5; i++) {
+      const c = await client.query('SELECT id FROM users WHERE referral_code = $1', [code]);
+      if (!c.rows.length) break;
+      code = makeReferralCode();
+    }
+    const r = await client.query(
+      "INSERT INTO users (name, phone, email, pin_hash, role, referral_code, referred_by, status, signup_method) VALUES ($1,$2,$3,$4,$5,$6,$7,'approved','downline') RETURNING id, referral_code",
+      [name, phone || null, email || null, hashPin(pin), level, code, req.user.id]
+    );
+    return r.rows[0];
+  });
+  res.json({ ok: true, id: id.id, referral_code: id.referral_code, role: level });
+}));
+
+// v1.5: an upper level can give balance to a lower level (downline).
+// The giver must be strictly higher than the receiver; moderators are
+// outside the hierarchy and never transfer.
+app.post('/api/transfer', auth, ah(async (req, res) => {
+  const toId = Number(req.body.to_user_id);
+  const amount = req.body.amount;
+  if (!Number.isInteger(toId)) return res.status(400).json({ error: 'Choose who receives the balance' });
+  if (!validAmount(amount)) return res.status(400).json({ error: 'Enter a valid amount (1 – 1,000,000)' });
+  if (toId === req.user.id) return res.status(400).json({ error: 'You cannot transfer balance to yourself' });
+  const result = await withTx(async (client) => {
+    const me = await client.query('SELECT name, role FROM users WHERE id = $1', [req.user.id]);
+    const to = await client.query('SELECT id, name, role FROM users WHERE id = $1 FOR UPDATE', [toId]);
+    if (!to.rows.length) return { status: 404, body: { error: 'User not found' } };
+    if (!canTransfer(me.rows[0].role, to.rows[0].role)) {
+      return { status: 403, body: { error: 'You can only give balance to someone below your level' } };
+    }
+    const bal = await client.query('SELECT balance FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
+    if (Number(bal.rows[0].balance) < amount) return { status: 402, body: { error: 'Not enough balance' } };
+    await deductBalance(client, req.user.id, amount);
+    await client.query('UPDATE users SET balance = balance + $1 WHERE id = $2', [amount, toId]);
+    await client.query(
+      "INSERT INTO transactions (user_id, type, amount, description) VALUES ($1,'transfer_out',$2,$3)",
+      [req.user.id, -amount, 'Balance given to ' + to.rows[0].name + ' (downline)']
+    );
+    await client.query(
+      "INSERT INTO transactions (user_id, type, amount, description) VALUES ($1,'transfer_in',$2,$3)",
+      [toId, amount, 'Balance received from ' + (me.rows[0].name || 'upline')]
+    );
+    return { status: 200, body: { ok: true } };
+  });
+  res.status(result.status).json(result.body);
+}));
+
 app.post('/api/deposits', auth, ah(async (req, res) => {
   const method = req.body.method;
   const amount = req.body.amount;
@@ -744,6 +938,37 @@ async function placeOrderTx(client, userId, o) {
     'INSERT INTO fund_entries (order_id, user_id, amount, description) VALUES ($1,$2,$3,$4)',
     [ins.rows[0].id, userId, o.price, 'Offer sale — ' + o.title + ' (' + o.operator + ')']
   );
+  // v1.5: reseller commission — every reseller up the buyer's referral
+  // chain earns their own level rate per Tk1000 of this sale (upline
+  // share up the chain). Walk referred_by, max 10 levels, cycle-safe.
+  const rates = await getCommissionRates();
+  const seen = new Set([userId]);
+  let upRow = await client.query('SELECT referred_by FROM users WHERE id = $1', [userId]);
+  let upId = upRow.rows.length ? upRow.rows[0].referred_by : null;
+  let depth = 0;
+  while (upId && depth < 10 && !seen.has(upId)) {
+    seen.add(upId);
+    depth++;
+    const up = await client.query('SELECT id, role, referred_by FROM users WHERE id = $1', [upId]);
+    if (!up.rows.length) break;
+    const anc = up.rows[0];
+    if (RESELLER_LEVELS.includes(anc.role)) {
+      const rate = rates[anc.role];
+      const amt = calcResellerCommission(o.price, rate);
+      if (amt > 0) {
+        await client.query('UPDATE users SET balance = balance + $1 WHERE id = $2', [amt, anc.id]);
+        await client.query(
+          "INSERT INTO transactions (user_id, type, amount, description, ref_type, ref_id) VALUES ($1,'reseller_commission',$2,$3,'order',$4)",
+          [anc.id, amt, 'Reseller commission (' + anc.role + ' ' + rate + '/1000) — order #' + ins.rows[0].id, ins.rows[0].id]
+        );
+        await client.query(
+          'INSERT INTO reseller_commissions (order_id, buyer_id, earner_id, level, rate_per_1000, amount) VALUES ($1,$2,$3,$4,$5,$6)',
+          [ins.rows[0].id, userId, anc.id, anc.role, rate, amt]
+        );
+      }
+    }
+    upId = anc.referred_by;
+  }
   return { status: 200, body: { ok: true, id: ins.rows[0].id } };
 }
 // v1.2 Fund OUT: money the admin pays out when fulfilling an order or
@@ -755,7 +980,7 @@ async function recordPayout(client, { orderId, withdrawalId, userId, amount, des
   );
 }
 
-app.post('/api/orders', auth, customerOnly, ah(async (req, res) => {
+app.post('/api/orders', auth, buyerOnly, ah(async (req, res) => {
   const offerId = Number(req.body.offer_id);
   const operator = typeof req.body.operator === 'string' ? req.body.operator.trim() : '';
   const target = typeof req.body.target_number === 'string' ? req.body.target_number.trim() : '';
@@ -772,7 +997,7 @@ app.post('/api/orders', auth, customerOnly, ah(async (req, res) => {
 }));
 
 // v1.2: custom recharge — any number + any amount (customer only).
-app.post('/api/orders/custom', auth, customerOnly, ah(async (req, res) => {
+app.post('/api/orders/custom', auth, buyerOnly, ah(async (req, res) => {
   const operator = typeof req.body.operator === 'string' ? req.body.operator.trim() : '';
   const target = typeof req.body.target_number === 'string' ? req.body.target_number.trim() : '';
   const amount = req.body.amount;
@@ -787,7 +1012,7 @@ app.post('/api/orders/custom', auth, customerOnly, ah(async (req, res) => {
 
 // v1.2: bill payment — Palli Bidyut prepaid/postpaid, month, account
 // number and a bill-paper photo (base64 data URI, max ~600 KB decoded).
-app.post('/api/orders/bill', auth, customerOnly, ah(async (req, res) => {
+app.post('/api/orders/bill', auth, buyerOnly, ah(async (req, res) => {
   const billType = req.body.bill_type;
   const billMonth = typeof req.body.bill_month === 'string' ? req.body.bill_month.trim() : '';
   const accountNumber = typeof req.body.account_number === 'string' ? req.body.account_number.trim() : '';
@@ -880,6 +1105,7 @@ app.get('/api/admin/overview', auth, staffOnly, ah(async (req, res) => {
   const pendAcc = await pool.query("SELECT COUNT(*) AS c FROM users WHERE status='pending'");
   const feeSum = await pool.query("SELECT COALESCE(SUM(amount),0) AS s FROM signup_payments WHERE status='approved'");
   const adminBal = await pool.query("SELECT COALESCE(balance,0) AS b FROM users WHERE role='admin' ORDER BY id LIMIT 1");
+  const resComm = await pool.query('SELECT COALESCE(SUM(amount),0) AS s FROM reseller_commissions');
   res.json({
     users: Number(users.rows[0].c), total_balance: Number(users.rows[0].total),
     pending_deposits: Number(dep.rows[0].c), pending_orders: Number(ord.rows[0].c),
@@ -891,6 +1117,7 @@ app.get('/api/admin/overview', auth, staffOnly, ah(async (req, res) => {
     admin_balance: adminBal.rows.length ? Number(adminBal.rows[0].b) : 0,
     pending_accounts: Number(pendAcc.rows[0].c),
     signup_fees_total: Number(feeSum.rows[0].s),
+    reseller_commissions_total: Number(resComm.rows[0].s),
   });
 }));
 
@@ -1133,6 +1360,19 @@ app.get('/api/admin/commissions', auth, staffOnly, ah(async (req, res) => {
   res.json(r.rows);
 }));
 
+// v1.5: reseller commissions earned on downline sales (staff view).
+app.get('/api/admin/reseller-commissions', auth, staffOnly, ah(async (req, res) => {
+  const total = await pool.query('SELECT COALESCE(SUM(amount),0) AS s FROM reseller_commissions');
+  const r = await pool.query(
+    `SELECT c.*, e.name AS earner_name, e.phone AS earner_phone, b.name AS buyer_name
+     FROM reseller_commissions c
+     JOIN users e ON e.id = c.earner_id
+     JOIN users b ON b.id = c.buyer_id
+     ORDER BY c.id DESC LIMIT 200`
+  );
+  res.json({ total: Number(total.rows[0].s), entries: r.rows });
+}));
+
 // ---------------- v1.1: account approvals (Tk299 signup fee) ----------------
 // Staff can view pending accounts; only the admin approves/rejects them.
 app.get('/api/admin/accounts', auth, staffOnly, ah(async (req, res) => {
@@ -1322,7 +1562,10 @@ app.delete('/api/admin/users/:id', auth, adminOnly, ah(async (req, res) => {
 app.post('/api/admin/users/:id/role', auth, adminOnly, ah(async (req, res) => {
   const id = Number(req.params.id);
   const role = req.body.role;
-  if (!Number.isInteger(id) || !['customer', 'moderator'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
+  // v1.5: the Admin Panel level-update — admin changes any user
+  // immediately to Customer / Moderator / Retailer / Dealer / DGM /
+  // House. Takes effect at once (auth re-reads the role every request).
+  if (!Number.isInteger(id) || !['customer', 'moderator', 'retailer', 'dealer', 'dgm', 'house'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
   const target = await pool.query('SELECT role FROM users WHERE id = $1', [id]);
   if (!target.rows.length) return res.status(404).json({ error: 'User not found' });
   if (target.rows[0].role === 'admin') return res.status(403).json({ error: 'Cannot change the admin account' });
@@ -1350,10 +1593,10 @@ app.post('/api/admin/users/:id/balance', auth, adminOnly, ah(async (req, res) =>
   res.status(result.status).json(result.body);
 }));
 app.get('/api/admin/settings', auth, adminOnly, ah(async (req, res) => {
-  res.json({ payment_number: await getSetting('payment_number'), payment_methods: await getSetting('payment_methods'), notice_en: await getSetting('notice_en') || DEFAULT_NOTICE_EN, notice_bn: await getSetting('notice_bn') || DEFAULT_NOTICE_BN });
+  res.json({ payment_number: await getSetting('payment_number'), payment_methods: await getSetting('payment_methods'), notice_en: await getSetting('notice_en') || DEFAULT_NOTICE_EN, notice_bn: await getSetting('notice_bn') || DEFAULT_NOTICE_BN, commission_rates: await getCommissionRates() });
 }));
 app.put('/api/admin/settings', auth, adminOnly, ah(async (req, res) => {
-  const { payment_number, payment_methods, notice_en, notice_bn } = req.body;
+  const { payment_number, payment_methods, notice_en, notice_bn, commission_rates } = req.body;
   if (payment_number !== undefined) {
     if (!validPhone(payment_number)) return res.status(400).json({ error: 'Enter a valid payment number (01XXXXXXXXX)' });
     await pool.query("INSERT INTO settings (key, value) VALUES ('payment_number', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [payment_number.trim()]);
@@ -1372,6 +1615,15 @@ app.put('/api/admin/settings', auth, adminOnly, ah(async (req, res) => {
   if (notice_bn !== undefined) {
     if (typeof notice_bn !== 'string' || !notice_bn.trim() || notice_bn.length > 5000) return res.status(400).json({ error: 'Enter the Bangla notice text' });
     await pool.query("INSERT INTO settings (key, value) VALUES ('notice_bn', $1) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [notice_bn.trim()]);
+  }
+  // v1.5: reseller commission rates per Tk1000 (admin-editable).
+  if (commission_rates !== undefined) {
+    if (typeof commission_rates !== 'object' || commission_rates === null) return res.status(400).json({ error: 'Enter the commission rates' });
+    for (const lvl of RESELLER_LEVELS) {
+      const n = Number(commission_rates[lvl]);
+      if (!Number.isFinite(n) || n < 0 || n > 1000) return res.status(400).json({ error: 'Commission rates must be 0–1000 per Tk1000' });
+      await pool.query("INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", ['rate_' + lvl, String(n)]);
+    }
   }
   res.json({ ok: true });
 }));
@@ -1399,4 +1651,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, pool, initDb, calcCommission, calcCommissionBase, calcWithdraw, calcInstantBonus, makeReferralCode, dhakaDate, OPERATORS, OFFER_TYPES, ADMIN_EMAIL, CONTACT_PHONE, DEFAULT_PAYMENT_NUMBER, MIN_WITHDRAW, SIGNUP_FEE, REFERRAL_BONUS, SERVICE_TYPES, DEFAULT_NOTICE_EN, MAX_BILL_PHOTO_BYTES };
+module.exports = { app, pool, initDb, calcCommission, calcCommissionBase, calcWithdraw, calcInstantBonus, calcResellerCommission, canCreateDownline, canTransfer, makeReferralCode, dhakaDate, OPERATORS, OFFER_TYPES, ADMIN_EMAIL, CONTACT_PHONE, DEFAULT_PAYMENT_NUMBER, MIN_WITHDRAW, SIGNUP_FEE, REFERRAL_BONUS, SERVICE_TYPES, DEFAULT_NOTICE_EN, MAX_BILL_PHOTO_BYTES, RESELLER_LEVELS, LEVEL_RANK, DEFAULT_COMMISSION_RATES };

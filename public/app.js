@@ -125,7 +125,7 @@ function openProfile() {
     <p><b>${LANG === 'bn' ? 'ভূমিকা:' : 'Role:'}</b> ${esc(ME.role)}</p>
     <p><b>${LANG === 'bn' ? 'ব্যালেন্স:' : 'Balance:'}</b> ${tk(ME.balance || 0)}</p>
     <p><b>${LANG === 'bn' ? 'রেফারেল কোড:' : 'Referral code:'}</b> ${esc(ME.referral_code || '—')}</p>
-    <div class="row"><button onclick="closeModal();scrollToId('wallet')">${t('viewBalance')}</button><button class="ghost" onclick="closeModal()">Close</button></div>`);
+    <div class="row"><button onclick="closeModal();scrollToId('wallet')">${t('viewBalance')}</button>${ME.role !== 'moderator' ? `<button onclick="closeModal();openDownline()">${LANG === 'bn' ? 'ডাউনলাইন' : 'Downline'}</button>` : ''}<button class="ghost" onclick="closeModal()">Close</button></div>`);
 }
 // v1.4: Campaign — current offers + our ongoing commission campaigns.
 function openCampaign() {
@@ -145,7 +145,7 @@ function openCampaign() {
 function openAbout() {
   const notice = PUB?.notice ? (LANG === 'bn' ? PUB.notice.bn : PUB.notice.en) : '';
   showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>Digital Recharge</h3></div>
-    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৪.২' : 'Telecom Recharge & Offers — version 1.4.2'}</p>
+    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৫.০' : 'Telecom Recharge & Offers — version 1.5.0'}</p>
     <p>${LANG === 'bn' ? 'মোবাইল রিচার্জ, ইন্টারনেট প্যাক, ড্রাইভ অফার ও বিল পেমেন্ট — সব এক জায়গায়।' : 'Mobile recharge, internet packs, drive offers and bill payment — all in one place.'}</p>
     <h3 style="margin-top:14px">${t('rulesTitle')}</h3>
     <div class="notice">${notice ? esc(notice).replace(/\n/g, '<br>') : (LANG === 'bn' ? 'নোটিশ এখনো দেওয়া হয়নি।' : 'No notice yet.')}</div>
@@ -242,7 +242,9 @@ function serviceOffers(key) {
   return OFFERS.filter((o) => types.includes(o.type));
 }
 function offerCard(o) {
-  const canBuy = ME && ME.role === 'customer';
+  // v1.5: customers AND resellers can buy offers — only admin/moderator staff cannot.
+  const BUYER_ROLES = ['customer', 'retailer', 'dealer', 'dgm', 'house'];
+  const canBuy = ME && BUYER_ROLES.includes(ME.role);
   return `<div class="card"><span class="oprow">${opLogo(o.operator)}<span><b>${esc(o.operator)}</b> · <span class="badge">${esc(o.type)}</span></span></span>
     <h3 style="margin-top:8px">${esc(LANG === 'bn' && o.title_bn ? o.title_bn : o.title)}</h3>
     <p>${esc(o.description)}${o.details ? ' — ' + esc(o.details) : ''}</p>
@@ -400,7 +402,7 @@ async function cancelOrder(id) {
 }
 function buyOffer(offerId) {
   if (!ME) { openAuth('register'); return; }
-  if (ME.role !== 'customer') { alert(LANG === 'bn' ? 'স্টাফ একাউন্ট দিয়ে অফার কেনা যায় না।' : 'Staff accounts cannot buy offers.'); return; }
+  if (!['customer', 'retailer', 'dealer', 'dgm', 'house'].includes(ME.role)) { alert(LANG === 'bn' ? 'স্টাফ একাউন্ট দিয়ে অফার কেনা যায় না।' : 'Staff accounts cannot buy offers.'); return; }
   const o = OFFERS.find((x) => x.id === offerId);
   showModal(`<h3>${esc(o.title)} — ${tk(o.price)}</h3>
     <form onsubmit="doBuy(event,${offerId})">
@@ -473,6 +475,60 @@ async function openReferral() {
     <p><b>${LANG === 'bn' ? 'তোমার লিংকে যোগ দেওয়া ইউজার:' : 'Users who joined via your link:'}</b> ${j.referrals.length}</p>
     ${j.referrals.map((u) => `<p>${esc(u.name)} — ${esc(u.phone || '')} <span class="muted">${dt(u.created_at)}</span></p>`).join('')}
     <button class="ghost" onclick="closeModal()">Close</button>`);
+}
+
+// ---------- v1.5: reseller downline ----------
+// My downline = users who joined via my referral link, plus accounts I
+// created. House/DGM/Dealer can create accounts below them; Retailer
+// creates none. Any upper level can give balance to a lower one.
+const LEVEL_RANK = { customer: 0, retailer: 1, dealer: 2, dgm: 3, house: 4, admin: 5 };
+async function openDownline() {
+  const list = await api('/api/downline');
+  const canCreate = ['admin', 'house', 'dgm', 'dealer'].includes(ME.role);
+  const levels = ME.role === 'admin' ? ['retailer', 'dealer', 'dgm', 'house']
+    : ME.role === 'house' ? ['retailer', 'dealer', 'dgm']
+    : ME.role === 'dgm' ? ['retailer', 'dealer'] : ['retailer'];
+  showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${LANG === 'bn' ? 'আমার ডাউনলাইন' : 'My Downline'}</h3></div>
+    <p class="muted">${LANG === 'bn' ? 'তোমার লিংকে যোগ দেওয়া ইউজার, আর তুমি যাদের একাউন্ট বানিয়েছো। ডাউনলাইনের কেউ অফার কিনলে তুমি তোমার লেভেলের হারে কমিশন পাবে।' : 'Users who joined via your link, and accounts you created. When anyone in your downline buys an offer, you earn commission at your level rate.'}</p>
+    ${canCreate ? `<form onsubmit="doCreateDownline(event)">
+      <h3>${LANG === 'bn' ? 'নতুন ডাউনলাইন একাউন্ট বানান' : 'Create a downline account'}</h3>
+      <label>${LANG === 'bn' ? 'নাম' : 'Name'}</label><input name="name" required maxlength="60">
+      <label>${LANG === 'bn' ? 'ফোন নম্বর বা ইমেইল' : 'Phone number or email'}</label><input name="identifier" required placeholder="01XXXXXXXXX or email">
+      <label>PIN (4 digits)</label><input name="pin" required pattern="\\d{4}" maxlength="4" inputmode="numeric" type="password">
+      <label>${LANG === 'bn' ? 'লেভেল' : 'Level'}</label><select name="level">${levels.map((l) => `<option value="${l}">${l}</option>`).join('')}</select>
+      <p class="muted">${LANG === 'bn' ? 'এই একাউন্টের ৳২৯৯ ফি লাগবে না, সাথে সাথে চালু হবে।' : 'No Tk299 fee for this account — it is active at once.'}</p>
+      <div class="row"><button type="submit">${LANG === 'bn' ? 'একাউন্ট বানান' : 'Create account'}</button></div>
+      <p class="muted" id="dlErr"></p></form><hr>` : ''}
+    <h3>${LANG === 'bn' ? 'ডাউনলাইন ইউজার' : 'Downline users'} (${list.length})</h3>
+    ${list.length ? `<table><tr><th>${LANG === 'bn' ? 'নাম' : 'Name'}</th><th>${LANG === 'bn' ? 'লেভেল' : 'Level'}</th><th>${LANG === 'bn' ? 'ব্যালেন্স' : 'Balance'}</th><th></th></tr>${list.map((u) => `<tr><td>${esc(u.name)}<br><span class="muted">${esc(u.phone || u.email || '')}</span></td><td>${esc(u.role)}</td><td>${tk(u.balance)}</td><td>${(LEVEL_RANK[ME.role] || 0) > (LEVEL_RANK[u.role] ?? 0) ? `<button class="small" onclick="giveBalance(${u.id},'${esc(u.name)}')">Give balance</button>` : ''}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>'}
+    <div class="row" style="margin-top:12px"><button class="ghost" onclick="closeModal()">Close</button></div>`);
+}
+async function doCreateDownline(e) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const idf = String(f.get('identifier') || '');
+  setBusy(e.target, true);
+  try {
+    const j = await api('/api/downline', { method: 'POST', body: JSON.stringify({ name: f.get('name'), phone: idf.includes('@') ? '' : idf, email: idf.includes('@') ? idf : '', pin: f.get('pin'), level: f.get('level') }) });
+    closeModal(); alert((LANG === 'bn' ? 'ডাউনলাইন একাউন্ট বানানো হয়েছে! লেভেল: ' : 'Downline account created! Level: ') + j.role); openDownline();
+  } catch (err) { setBusy(e.target, false); showFormErr('dlErr', err); }
+}
+function giveBalance(id, name) {
+  showModal(`<h3>Give balance — ${esc(name)}</h3>
+    <form onsubmit="doGiveBalance(event,${id})">
+      <label>Amount (৳)</label><input name="amount" type="number" min="1" max="1000000" required>
+      <p class="muted">${LANG === 'bn' ? 'তোমার ব্যালেন্স থেকে কাটবে, তার ব্যালেন্সে যোগ হবে।' : 'Deducted from your balance, added to theirs.'}</p>
+      <div class="row"><button type="submit">Give</button><button type="button" class="ghost" onclick="closeModal()">Cancel</button></div>
+      <p class="muted" id="gbErr"></p></form>`);
+}
+async function doGiveBalance(e, id) {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  setBusy(e.target, true);
+  try {
+    await api('/api/transfer', { method: 'POST', body: JSON.stringify({ to_user_id: id, amount: Number(f.get('amount')) }) });
+    closeModal(); alert(LANG === 'bn' ? 'ব্যালেন্স দেওয়া হয়েছে!' : 'Balance given!'); openDownline(); loadWallet();
+  } catch (err) { setBusy(e.target, false); showFormErr('gbErr', err); }
 }
 
 // ---------- Admin ----------
@@ -550,11 +606,15 @@ async function renderAdminTab() {
         ${offers.map((o) => `<tr><td>${esc(o.operator)}</td><td>${esc(o.type)}</td><td>${esc(o.title)}</td><td>${tk(o.price)}</td><td>${o.validity_days ? o.validity_days + 'd' : '—'}</td><td>${o.active ? 'Yes' : 'No'}</td><td><button class="small" onclick="offerForm(${o.id})">Edit</button> <button class="small danger" onclick="deleteOffer(${o.id})">Delete</button></td></tr>`).join('')}</table>`;
     } else if (ADMIN_TAB === 'commissions') {
       const cs = await api('/api/admin/commissions');
+      const rc = await api('/api/admin/reseller-commissions');
       body.innerHTML = (ME.role === 'admin' ? `<button onclick="runCommission()">Run daily commission for all users</button>` : '')
-        + (cs.length ? `<table style="margin-top:10px"><tr><th>User</th><th>Date</th><th>Balance before</th><th>Commission</th></tr>${cs.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.commission_date)}</td><td>${tk(c.balance_before)}</td><td>${tk(c.amount)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
+        + `<h3 style="margin-top:14px">Daily commission (1%)</h3>`
+        + (cs.length ? `<table style="margin-top:10px"><tr><th>User</th><th>Date</th><th>Balance before</th><th>Commission</th></tr>${cs.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(c.commission_date)}</td><td>${tk(c.balance_before)}</td><td>${tk(c.amount)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>')
+        + `<h3 style="margin-top:16px">Reseller commission (downline sales) — total ${tk(rc.total || 0)}</h3><p class="muted">${LANG === 'bn' ? 'ডাউনলাইনের কেউ অফার কিনলে রিসেলার তার লেভেলের হারে কমিশন পায়।' : 'When anyone in a downline buys an offer, the reseller earns commission at their level rate.'}</p>`
+        + (rc.entries && rc.entries.length ? `<table style="margin-top:10px"><tr><th>Date</th><th>Earner</th><th>Level</th><th>Buyer</th><th>Rate /1000</th><th>Amount</th></tr>${rc.entries.map((c) => `<tr><td>${dt(c.created_at)}</td><td>${esc(c.earner_name)}</td><td>${esc(c.level)}</td><td>${esc(c.buyer_name)}</td><td>${esc(c.rate_per_1000)}</td><td>${tk(c.amount)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
     } else if (ADMIN_TAB === 'users') {
       const users = await api('/api/admin/users');
-      body.innerHTML = `<table><tr><th>Name</th><th>Contact</th><th>Role</th><th>Status</th><th>Balance</th><th></th></tr>${users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.phone || u.email || '')}</td><td>${esc(u.role)}</td><td>${esc(u.status || 'approved')}</td><td>${tk(u.balance)}</td><td>${u.role !== 'admin' ? `<button class="small" onclick="setRole(${u.id},'${u.role === 'moderator' ? 'customer' : 'moderator'}')">${u.role === 'moderator' ? 'Remove moderator' : 'Make moderator'}</button> <button class="small" onclick="adjustBalance(${u.id})">Adjust balance</button> <button class="small danger" onclick="deleteUser(${u.id},'${esc(u.name)}')">Delete</button>` : ''}</td></tr>`).join('')}</table>`;
+      body.innerHTML = `<table><tr><th>Name</th><th>Contact</th><th>Role</th><th>Status</th><th>Balance</th><th></th></tr>${users.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.phone || u.email || '')}</td><td>${esc(u.role)}</td><td>${esc(u.status || 'approved')}</td><td>${tk(u.balance)}</td><td>${u.role !== 'admin' ? `<select id="lvl-${u.id}">${['customer', 'moderator', 'retailer', 'dealer', 'dgm', 'house'].map((r) => `<option value="${r}"${u.role === r ? ' selected' : ''}>${r}</option>`).join('')}</select> <button class="small" onclick="setRole(${u.id},document.getElementById('lvl-${u.id}').value)">Set level</button> <button class="small" onclick="adjustBalance(${u.id})">Adjust balance</button> <button class="small danger" onclick="deleteUser(${u.id},'${esc(u.name)}')">Delete</button>` : ''}</td></tr>`).join('')}</table>`;
     } else if (ADMIN_TAB === 'settings') {
       const s = await api('/api/admin/settings');
       body.innerHTML = `<form onsubmit="saveSettings(event)">
@@ -566,6 +626,13 @@ async function renderAdminTab() {
         <textarea name="notice_en" rows="6">${esc(s.notice_en || '')}</textarea>
         <label>App About notice — Bangla ("কীভাবে কাজ করে")</label>
         <textarea name="notice_bn" rows="6">${esc(s.notice_bn || '')}</textarea>
+        <label>Reseller commission per Tk1000 of downline sales — Retailer / Dealer / DGM / House</label>
+        <div class="row">
+          <label style="flex:1">Retailer<input name="rate_retailer" type="number" min="0" max="1000" value="${esc(s.commission_rates ? s.commission_rates.retailer : 28)}"></label>
+          <label style="flex:1">Dealer<input name="rate_dealer" type="number" min="0" max="1000" value="${esc(s.commission_rates ? s.commission_rates.dealer : 30)}"></label>
+          <label style="flex:1">DGM<input name="rate_dgm" type="number" min="0" max="1000" value="${esc(s.commission_rates ? s.commission_rates.dgm : 33)}"></label>
+          <label style="flex:1">House<input name="rate_house" type="number" min="0" max="1000" value="${esc(s.commission_rates ? s.commission_rates.house : 36)}"></label>
+        </div>
         <div class="row" style="margin-top:12px"><button type="submit">Save settings</button></div></form>
         <hr><h3>Change admin PIN</h3>
         <form onsubmit="changePin(event)">
@@ -719,7 +786,7 @@ async function doAdjust(e, id) {
 async function saveSettings(e) {
   e.preventDefault();
   const f = new FormData(e.target);
-  await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ payment_number: f.get('payment_number'), payment_methods: f.get('payment_methods'), notice_en: f.get('notice_en'), notice_bn: f.get('notice_bn') }) });
+  await api('/api/admin/settings', { method: 'PUT', body: JSON.stringify({ payment_number: f.get('payment_number'), payment_methods: f.get('payment_methods'), notice_en: f.get('notice_en'), notice_bn: f.get('notice_bn'), commission_rates: { retailer: Number(f.get('rate_retailer')), dealer: Number(f.get('rate_dealer')), dgm: Number(f.get('rate_dgm')), house: Number(f.get('rate_house')) } }) });
   alert('Settings saved.'); loadAdmin(); await loadPublic();
 }
 async function changePin(e) {
