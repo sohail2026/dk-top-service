@@ -1,8 +1,8 @@
-// Digital Recharge — service worker (v1.6.0)
+// Digital Recharge — service worker (v1.6.1)
 // App shell (static files) is cached so the app opens offline.
 // API calls are NEVER cached: login/session and all POSTs always hit
 // the network, so balances, orders and approvals are never stale.
-const CACHE_NAME = 'digital-recharge-v1.6.0';
+const CACHE_NAME = 'digital-recharge-v1.6.1';
 const APP_SHELL = [
   '/',
  '/index.html',

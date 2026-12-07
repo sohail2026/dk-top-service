@@ -1,4 +1,4 @@
-// Digital Recharge — tests (v1.6.0)
+// Digital Recharge — tests (v1.6.1)
 // Pure-logic tests always run. Integration tests run only when
 // DATABASE_URL is set (they use a dedicated test database and a
 // TEST admin PIN from the environment — never the real admin PIN).
@@ -207,7 +207,7 @@ async function integration() {
   });
   await icheck('v1.6: public rules are OUR rules + level fees; no reseller commission, no flat signup fee', async () => {
     const r = await call(null, '/api/public');
-    assert.strictEqual(r.body.version, '1.6.0');
+    assert.strictEqual(r.body.version, '1.6.1');
     assert.strictEqual(r.body.rules.daily_commission, '1%');
     assert.strictEqual(r.body.rules.referral_bonus, 20);
     assert.strictEqual(r.body.rules.referral_bonus_to, 'referrer');
@@ -673,7 +673,7 @@ async function integration() {
     assert.strictEqual(r.status, 200);
     assert.ok(r.contentType.includes('javascript'), r.contentType);
     const js = r.buf.toString();
-    assert.ok(js.includes('digital-recharge-v1.6.0'), 'versioned cache name missing');
+    assert.ok(js.includes('digital-recharge-v1.6.1'), 'versioned cache name missing');
     assert.ok(js.includes("startsWith('/api/')"), 'API bypass missing');
     assert.ok(js.includes("'/index.html'"), 'offline shell fallback missing');
   });
@@ -818,7 +818,7 @@ async function integration() {
     const about = js.slice(js.indexOf('function openAbout'), js.indexOf('function showForgotPin'));
     assert.ok(about.includes("t('rulesTitle')"), 'About page missing How-it-works heading');
     assert.ok(about.includes('PUB.notice'), 'About page missing the admin-editable notice');
-    assert.ok(about.includes('version 1.6.0'), 'About page version not bumped to 1.6.0');
+    assert.ok(about.includes('version 1.6.1'), 'About page version not bumped to 1.6.1');
   });
 
   // ---- v1.4.2 green 3D colour theme (user-approved preview) ----
@@ -1071,9 +1071,24 @@ async function integration() {
     assert.ok(js.includes('function bannerForm'), 'bannerForm missing');
     assert.ok(js.includes("api('/api/admin/banners')"), 'admin banners API call missing');
   });
-  await icheck('v1.6: About page shows version 1.6.0; sw cache is digital-recharge-v1.6.0; admin panel has big-capital levels + A-to-Z settings, no reseller commission UI', async () => {
+  await icheck('v1.6.1: home banner carousel — sliding track + dots, 4s auto-advance, tap opens Special Offers', async () => {
     const js = (await callRaw(null, '/app.js')).buf.toString();
-    assert.ok(js.includes('version 1.6.0'), 'About version not bumped to 1.6.0');
+    const css = (await callRaw(null, '/style.css')).buf.toString();
+    assert.ok(js.includes('function bannerGo'), 'bannerGo missing');
+    assert.ok(js.includes('function bindBannerSwipe'), 'banner swipe missing');
+    assert.ok(js.includes('id="btrack"'), 'carousel track missing');
+    assert.ok(js.includes('id="bdots"'), 'carousel dots missing');
+    assert.ok(js.includes('translateX'), 'slide transform missing');
+    assert.ok(js.includes('setInterval(() => bannerGo(BANNER_IDX + 1), 4000)'), '4s auto-advance missing');
+    assert.ok(css.includes('.btrack'), 'track CSS missing');
+    assert.ok(css.includes('.bdots'), 'dots CSS missing');
+    const rb = js.slice(js.indexOf('function renderBanners'), js.indexOf('function bannerGo'));
+    assert.ok(rb.includes('openSpecialOffers()'), 'banner tap must open Special Offers');
+    assert.ok(!rb.includes('BANNER_IDX++; show()'), 'old instant-swap rotation still present');
+  });
+  await icheck('v1.6: About page shows version 1.6.1; sw cache is digital-recharge-v1.6.1; admin panel has big-capital levels + A-to-Z settings, no reseller commission UI', async () => {
+    const js = (await callRaw(null, '/app.js')).buf.toString();
+    assert.ok(js.includes('version 1.6.1'), 'About version not bumped to 1.6.1');
     assert.ok(js.includes('function openDownline'), 'openDownline missing');
     assert.ok(js.includes('function doCreateDownline'), 'doCreateDownline missing');
     assert.ok(js.includes('function giveBalance'), 'giveBalance missing');
@@ -1089,7 +1104,7 @@ async function integration() {
     assert.ok(!js.includes('rate_retailer'), 'commission rate fields still present');
     assert.ok(!js.includes('commission_rates'), 'commission_rates still sent to settings');
     const sw = (await callRaw(null, '/sw.js')).buf.toString();
-    assert.ok(sw.includes('digital-recharge-v1.6.0'), 'sw cache not bumped to 1.6.0');
+    assert.ok(sw.includes('digital-recharge-v1.6.1'), 'sw cache not bumped to 1.6.1');
   });
 
   // ---- v1.6 home banners ----

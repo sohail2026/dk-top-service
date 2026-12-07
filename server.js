@@ -743,7 +743,7 @@ app.get('/api/public', ah(async (req, res) => {
   const instantPct = await getInstantBonusRate() * 100;
   const wdPct = await getWithdrawChargeRate() * 100;
   res.json({
-    version: '1.6.0',
+    version: '1.6.1',
     contact_phone: await getContactPhone(), contact_email: ADMIN_EMAIL,
     payment_number: await getSetting('payment_number') || DEFAULT_PAYMENT_NUMBER,
     operators: OPERATORS, offer_types: OFFER_TYPES,

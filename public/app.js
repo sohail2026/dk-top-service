@@ -95,8 +95,10 @@ function setTicker() {
   const txt = (PUB && PUB.ticker) ? PUB.ticker[LANG] || PUB.ticker.en : t('ticker');
   el.innerHTML = `<span>${esc(txt)}</span><span>${esc(txt)}</span>`;
 }
-// v1.6: home banners come from the DB (admin uploads them in the Admin
-// Panel). One banner shows at a time and rotates every 4 seconds; until
+// v1.6.1: home banners come from the DB (admin uploads them in the Admin
+// Panel). One banner shows at a time in a horizontal sliding carousel:
+// the banners sit side by side in a strip and it slides to the next one
+// every 4 seconds, with dots below (tap a dot or swipe to jump). Until
 // the admin uploads any, the two built-in text banners show.
 let BANNER_IDX = 0, BANNER_TIMER = null;
 function renderBanners() {
@@ -114,12 +116,34 @@ function renderBanners() {
     return;
   }
   BANNER_IDX = 0;
-  const show = () => {
-    const b = list[BANNER_IDX % list.length];
-    box.innerHTML = `<button class="imgbanner" onclick="openSpecialOffers()" title="${esc(b.title)}"><img src="${b.image}" alt="${esc(b.title)}"></button>`;
-  };
-  show();
-  if (list.length > 1) BANNER_TIMER = setInterval(() => { BANNER_IDX++; show(); }, 4000);
+  box.innerHTML = `<div class="bcar"><div class="btrack" id="btrack">${list.map((b) => `<button class="imgbanner" onclick="openSpecialOffers()" title="${esc(b.title)}"><img src="${b.image}" alt="${esc(b.title)}" draggable="false"></button>`).join('')}</div><div class="bdots" id="bdots">${list.map((_, i) => `<button type="button" aria-label="Banner ${i + 1}" onclick="bannerGo(${i})"></button>`).join('')}</div></div>`;
+  bindBannerSwipe();
+  bannerGo(0);
+}
+// v1.6.1: carousel controls — slide to banner i (wraps around), highlight
+// its dot, and restart the 4-second auto-advance timer.
+function bannerGo(i) {
+  const list = (PUB && PUB.banners) || [];
+  if (!list.length) return;
+  BANNER_IDX = ((i % list.length) + list.length) % list.length;
+  const track = document.getElementById('btrack');
+  if (track) track.style.transform = 'translateX(-' + (BANNER_IDX * 100 / list.length) + '%)';
+  document.querySelectorAll('#bdots button').forEach((d, j) => d.classList.toggle('on', j === BANNER_IDX));
+  if (BANNER_TIMER) { clearInterval(BANNER_TIMER); BANNER_TIMER = null; }
+  if (list.length > 1) BANNER_TIMER = setInterval(() => bannerGo(BANNER_IDX + 1), 4000);
+}
+// v1.6.1: finger swipe on the banner strip moves to the next/previous banner.
+function bindBannerSwipe() {
+  const car = document.querySelector('.bcar');
+  if (!car) return;
+  let x0 = null;
+  car.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  car.addEventListener('touchend', (e) => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    x0 = null;
+    if (Math.abs(dx) > 40) bannerGo(BANNER_IDX + (dx < 0 ? 1 : -1));
+  }, { passive: true });
 }
 // v1.4: menu-tile guards — wallet actions need a login first.
 function tileAddMoney() { if (!ME) { openAuth('register'); return; } openDeposit(); }
@@ -275,7 +299,7 @@ function openCampaign() {
 // v1.4: App About — name, version, contact, payment info.
 // v1.4.1: the admin-editable "How it works" notice lives here now
 // (it used to be a section on the home page).
-// v1.6: version 1.6.0; the About text, contact and payment numbers come
+// v1.6: version 1.6.1; the About text, contact and payment numbers come
 // from the server (admin-editable in Settings).
 function openAbout() {
   const notice = PUB?.notice ? (LANG === 'bn' ? PUB.notice.bn : PUB.notice.en) : '';
@@ -283,7 +307,7 @@ function openAbout() {
   const phone = PUB?.contact_phone || '01833990407';
   const pay = PUB?.payment_number || '01833990497';
   showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>Digital Recharge</h3></div>
-    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৬.০' : 'Telecom Recharge & Offers — version 1.6.0'}</p>
+    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৬.১' : 'Telecom Recharge & Offers — version 1.6.1'}</p>
     <p>${esc(about)}</p>
     <h3 style="margin-top:14px">${t('rulesTitle')}</h3>
     <div class="notice">${notice ? esc(notice).replace(/\n/g, '<br>') : (LANG === 'bn' ? 'নোটিশ এখনো দেওয়া হয়নি।' : 'No notice yet.')}</div>

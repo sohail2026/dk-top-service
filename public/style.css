@@ -102,6 +102,13 @@ footer h3{color:#fff}
 /* ---- v1.6: image banners, helpline chat, cash-out tiles, profile menu ---- */
 .imgbanner{border:0;padding:0;border-radius:18px;overflow:hidden;cursor:pointer;width:100%;box-shadow:0 6px 14px rgba(6,95,70,.28);background:#fff}
 .imgbanner img{display:block;width:100%;height:auto}
+/* ---- v1.6.1: home banner carousel (sliding strip + dots) ---- */
+.bcar{grid-column:1/-1;overflow:hidden;border-radius:18px}
+.btrack{display:flex;transition:transform .45s ease}
+.btrack .imgbanner{flex:0 0 100%;box-shadow:none}
+.bdots{display:flex;justify-content:center;gap:6px;padding:8px 0 2px}
+.bdots button{width:8px;height:8px;border-radius:50%;border:0;padding:0;background:#cbd5d1;cursor:pointer}
+.bdots button.on{background:#047857;width:22px;border-radius:5px}
 .chatlog{max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin:10px 0}
 .chatmsg{max-width:85%;padding:8px 12px;border-radius:12px;font-size:14px;line-height:1.4;white-space:pre-wrap}
 .chatmsg.me{align-self:flex-end;background:#047857;color:#fff}
