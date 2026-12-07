@@ -1,4 +1,4 @@
-# DK Top Service — telecom recharge & offers web app
+# Digital Recharge — telecom recharge & offers web app
 
 Modelled on topservicebd.com (same sections: hero, operators, services,
 recharge packs, internet/SMS/minute offers, solutions, contact) with a
@@ -71,13 +71,30 @@ Owner: Tahsan Ahmad Sohel · Contact: 01833990407 · Dhaka, Bangladesh
   "Install app" / "Add to Home Screen") and the app icon appears on
   the home screen and opens full-screen, like a Play Store app. iPhone:
   Safari → Share → "Add to Home Screen". The app ships a web manifest
-  (`/manifest.webmanifest`, icons 192/512 + maskable, theme `#0b5ed7`)
+  (`/manifest.webmanifest`, icons 192/512 + maskable, theme `#d81e6e`)
   and a service worker (`/sw.js`) that caches only the app shell
   (HTML/CSS/JS/logo/icons) so the app opens offline — API calls are
   never cached, so balances, orders and logins always hit the network.
   The drive-offer seed migration now inserts by title, so a database
   that already has one drive offer still gets the other two (the old
   count==0 check skipped them).
+- **v1.4 — Digital Recharge (Top Service design):** renamed from
+  DK Top Service to **Digital Recharge** (repo/URL unchanged) and
+  redesigned the customer home to match the Top Service app: pink
+  header with balance pill, scrolling ticker with **our** rules
+  (daily 1% commission, instant 1% on deposits, ৳20 referral bonus
+  to the referrer), 7 menu tiles (Add Money, Special offer, Drive
+  Package, Mobile Recharge, Cash Out, Campaign, App About), two promo
+  banners with our offers, and a bottom nav (Home / History /
+  Helpline / Profile). Campaign lists current offers + campaigns;
+  App About shows name, version, contact 01833990407 and payment
+  info; Helpline opens call/WhatsApp/email; login has Forgot PIN
+  (contact admin on 01833990407 — no OTP reset). Recharge and
+  drive/internet offer cards show the SIM operator's logo next to
+  the name: real logo images bundled in `public/operators/` for
+  Grameenphone, Banglalink, Robi, Airtel, Teletalk; Skitto, Ryze,
+  Brilliant and Cirkle use brand-colour badges (no clean official
+  logo file was available).
 - **Withdraw:** minimum **Tk500**, **5% charge** (withdraw Tk1000,
   receive Tk950). Admin approves (money sent manually) or rejects
   (full refund).

@@ -1,4 +1,4 @@
-// DK Top Service — frontend (EN/BN toggle, wallet, orders, admin panel)
+// Digital Recharge — frontend (EN/BN toggle, wallet, orders, admin panel)
 const I18N = {
   en: {
     tagline: 'Telecom Recharge & Offers', navOperators: 'Operators', navServices: 'Services',
@@ -6,7 +6,7 @@ const I18N = {
     heroTitle: 'Premium Telecom Solutions for Modern Bangladesh',
     heroSub: 'All mobile operator services, recharge, internet and telecom solutions in one platform. Premium service at your fingertips.',
     explore: 'Explore Services', contactUs: 'Contact Us',
-    operatorsTitle: 'Top Service Telecom Operators', operatorsSub: 'All operators are active.',
+    operatorsTitle: 'Digital Recharge Telecom Operators', operatorsSub: 'All operators are active.',
     servicesTitle: 'Our Services', servicesSub: 'Our services to simplify your communication and digital life.',
     offersTitle: 'Internet, SMS & Minute Offers',
     offersSub: 'Attractive internet, SMS and minute offers. Prices change daily — the admin updates them from the panel.',
@@ -17,10 +17,19 @@ const I18N = {
     rulesTitle: 'How it works', contactTitle: 'Contact Us', phone: 'Phone:', address: 'Address:', hours: 'Working Hours:',
     footerNote: 'Web app only — not on the Play Store. Recharge, internet and bill payment in one place.',
     installApp: 'Install App',
-    installTitle: 'Install DK Top Service on your phone',
+    installTitle: 'Install Digital Recharge on your phone',
     installHow: 'Chrome menu (⋮) → "Install app" or "Add to Home Screen". The app icon will appear on your home screen and open full-screen, like a Play Store app — no Play Store needed.',
     installHowIos: 'On iPhone: tap Share (↑) in Safari → "Add to Home Screen". The app icon will appear on your home screen.',
     installDone: 'App installed!',
+    ticker: 'Daily 1% commission on your balance • Instant 1% bonus on every approved deposit • Refer a friend — you get ৳20 when they are approved • Minimum withdrawal ৳500 (5% charge) • ',
+    tileAddMoney: 'Add Money', tileSpecial: 'Special offer', tileDrive: 'Drive Package',
+    tileRecharge: 'Mobile Recharge', tileCashout: 'Cash Out', tileCampaign: 'Campaign', tileAbout: 'App About',
+    banner1Title: 'Daily 1% commission',
+    banner1Sub: 'Earn 1% every day on your wallet balance — plus an instant 1% bonus on every approved deposit.',
+    banner2Title: 'Refer & earn ৳20',
+    banner2Sub: 'Share your referral link — when your friend registers and is approved, you get ৳20.',
+    navHome: 'Home', navHistory: 'History', navHelpline: 'Helpline', navProfile: 'Profile',
+    viewBalance: 'View Balance', forgotPin: 'Forgot PIN?', helpline: 'Helpline',
   },
   bn: {
     tagline: 'টেলিকম রিচার্জ ও অফার', navOperators: 'অপারেটর', navServices: 'সার্ভিস',
@@ -28,7 +37,7 @@ const I18N = {
     heroTitle: 'আধুনিক বাংলাদেশের জন্য প্রিমিয়াম টেলিকম সলিউশন',
     heroSub: 'সব মোবাইল অপারেটরের সার্ভিস, রিচার্জ, ইন্টারনেট ও টেলিকম সলিউশন এক প্ল্যাটফর্মে।',
     explore: 'সার্ভিস দেখুন', contactUs: 'যোগাযোগ করুন',
-    operatorsTitle: 'টেলিকম অপারেটর', operatorsSub: 'সব অপারেটর চালু আছে।',
+    operatorsTitle: 'ডিজিটাল রিচার্জ টেলিকম অপারেটর', operatorsSub: 'সব অপারেটর চালু আছে।',
     servicesTitle: 'আমাদের সার্ভিস', servicesSub: 'আপনার যোগাযোগ ও ডিজিটাল জীবন সহজ করতে আমাদের সার্ভিস।',
     offersTitle: 'ইন্টারনেট, SMS ও মিনিট অফার',
     offersSub: 'আকর্ষণীয় ইন্টারনেট, SMS ও মিনিট অফার। দাম প্রতিদিন বদলাতে পারে — অ্যাডমিন প্যানেল থেকে আপডেট করেন।',
@@ -39,10 +48,19 @@ const I18N = {
     rulesTitle: 'কীভাবে কাজ করে', contactTitle: 'যোগাযোগ', phone: 'ফোন:', address: 'ঠিকানা:', hours: 'কাজের সময়:',
     footerNote: 'শুধু ওয়েব অ্যাপ — Play Store-এ নেই। রিচার্জ, ইন্টারনেট ও বিল পেমেন্ট এক জায়গায়।',
     installApp: 'অ্যাপ ইনস্টল করুন',
-    installTitle: 'ফোনে DK Top Service অ্যাপ ইনস্টল করুন',
+    installTitle: 'ফোনে Digital Recharge অ্যাপ ইনস্টল করুন',
     installHow: 'Chrome মেনু (⋮) → "Install app" বা "Add to Home Screen" চাপুন। অ্যাপের আইকন হোম স্ক্রিনে বসে যাবে, Play Store-এর অ্যাপের মতো ফুল-স্ক্রিনে খুলবে — Play Store লাগবে না।',
     installHowIos: 'iPhone-এ: Safari-তে Share (↑) চাপুন → "Add to Home Screen"। অ্যাপের আইকন হোম স্ক্রিনে বসে যাবে।',
     installDone: 'অ্যাপ ইনস্টল হয়েছে!',
+    ticker: 'ব্যালেন্সে প্রতিদিন ১% কমিশন • প্রতিটি জমায় সাথে সাথে ১% বোনাস • বন্ধুকে রেফার করলে আপনিই পাবেন ৳২০ • সর্বনিম্ন তোলা ৳৫০০ (৫% চার্জ) • ',
+    tileAddMoney: 'টাকা যোগ করুন', tileSpecial: 'Special offer', tileDrive: 'ড্রাইভ প্যাকেজ',
+    tileRecharge: 'মোবাইল রিচার্জ', tileCashout: 'ক্যাশ আউট', tileCampaign: 'Campaign', tileAbout: 'App About',
+    banner1Title: 'দৈনিক ১% কমিশন',
+    banner1Sub: 'ব্যালেন্সে প্রতিদিন ১% কমিশন পান — সাথে প্রতিটি জমায় সাথে সাথে ১% বোনাস।',
+    banner2Title: 'রেফার করুন, ৳২০ পান',
+    banner2Sub: 'রেফারেল লিংক শেয়ার করুন — বন্ধু একাউন্ট খুলে approve হলে আপনিই পাবেন ৳২০।',
+    navHome: 'হোম', navHistory: 'হিস্টোরি', navHelpline: 'হেল্পলাইন', navProfile: 'প্রোফাইল',
+    viewBalance: 'ব্যালেন্স দেখুন', forgotPin: 'PIN ভুলে গেছেন?', helpline: 'হেল্পলাইন',
   },
 };
 let LANG = localStorage.getItem('dkt_lang') || 'en';
@@ -60,6 +78,100 @@ const SERVICES_FALLBACK = [
 const SERVICES = () => (PUB && PUB.services && PUB.services.length ? PUB.services : SERVICES_FALLBACK);
 const t = (k) => (I18N[LANG] && I18N[LANG][k]) || I18N.en[k] || k;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// v1.4: operator logos bundled locally (public/operators/). Real logo
+// images for Grameenphone, Banglalink, Robi, Airtel, Teletalk (Wikimedia
+// Commons files, downloaded once); the rest get a brand-colour badge.
+const OP_LOGOS = { Grameenphone: 'grameenphone.png', Banglalink: 'banglalink.png', Robi: 'robi.png', Airtel: 'airtel.png', Teletalk: 'teletalk.png' };
+const OP_BADGES = { Skitto: ['#6a1b9a', 'Sk'], Ryze: ['#e65100', 'Ry'], Brilliant: ['#1565c0', 'Br'], Cirkle: ['#00897b', 'Ci'], All: ['#5b6b82', 'All'] };
+function opLogo(op) {
+  if (OP_LOGOS[op]) return `<img class="oplogo" src="/operators/${OP_LOGOS[op]}" alt="${esc(op)} logo" loading="lazy">`;
+  const b = OP_BADGES[op] || ['#5b6b82', String(op || '?').slice(0, 2)];
+  return `<span class="opbadge" style="background:${b[0]}">${esc(b[1])}</span>`;
+}
+// v1.4: operator tile selector (like the Top Service app) — a <select>
+// cannot show logos, so recharge/buy forms pick the operator from tiles.
+let OP_SEL = {};
+function opTilesHTML(key, selected) {
+  const ops = PUB?.operators || [];
+  return `<div class="optiles" id="optiles-${key}">${ops.map((o) => `<div class="optile ${o === selected ? 'on' : ''}" onclick="selectOp('${key}','${esc(o)}',this)">${opLogo(o)}<span>${esc(o)}</span></div>`).join('')}</div>
+  <input type="hidden" name="operator" id="opsel-${key}" value="${esc(selected || ops[0] || '')}">`;
+}
+function selectOp(key, op, el) {
+  OP_SEL[key] = op;
+  const hid = document.getElementById('opsel-' + key);
+  if (hid) hid.value = op;
+  const box = document.getElementById('optiles-' + key);
+  if (box) box.querySelectorAll('.optile').forEach((d) => d.classList.toggle('on', d === el));
+}
+function setTicker() {
+  const el = document.getElementById('tickerTrack');
+  if (!el) return;
+  const txt = t('ticker');
+  el.innerHTML = `<span>${esc(txt)}</span><span>${esc(txt)}</span>`;
+}
+// v1.4: menu-tile guards — wallet actions need a login first.
+function tileAddMoney() { if (!ME) { openAuth('register'); return; } openDeposit(); }
+function tileWithdraw() { if (!ME) { openAuth('register'); return; } openWithdraw(); }
+function tileReferral() { if (!ME) { openAuth('register'); return; } openReferral(); }
+// v1.4: bottom navigation — exactly Home / History / Helpline / Profile.
+function setBottomNav(active) {
+  ['bnHome', 'bnHistory', 'bnHelpline', 'bnProfile'].forEach((id) => document.getElementById(id).classList.toggle('on', id === active));
+}
+function navHome() { setBottomNav('bnHome'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+function openHistory() {
+  setBottomNav('bnHistory');
+  if (!ME) { openAuth('register'); return; }
+  scrollToId('wallet'); loadWallet();
+}
+function openHelpline() {
+  setBottomNav('bnHelpline');
+  showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${t('helpline')}</h3></div>
+    <p class="muted">${LANG === 'bn' ? 'যেকোনো সমস্যায় সরাসরি যোগাযোগ করুন:' : 'Contact us directly for any help:'}</p>
+    <p><b>${LANG === 'bn' ? 'ফোন:' : 'Phone:'}</b> <a href="tel:01833990407">01833990407</a></p>
+    <p><b>WhatsApp:</b> <a href="https://wa.me/8801833990407" target="_blank" rel="noopener">01833990407</a></p>
+    <p><b>Email:</b> <a href="mailto:amilih933@gmail.com">amilih933@gmail.com</a></p>
+    <p class="muted">${LANG === 'bn' ? 'কাজের সময়: শনি–বৃহ: সকাল ৯টা–সন্ধ্যা ৬টা' : 'Working hours: Sat–Thu: 9AM–6PM'}</p>
+    <div class="row"><a class="btn" href="tel:01833990407">${LANG === 'bn' ? 'কল করুন' : 'Call now'}</a><button class="ghost" onclick="closeModal()">Close</button></div>`);
+}
+function openProfile() {
+  setBottomNav('bnProfile');
+  if (!ME) { openAuth('login'); return; }
+  showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${esc(ME.name)}</h3></div>
+    <p><b>${LANG === 'bn' ? 'ফোন/ইমেইল:' : 'Phone/email:'}</b> ${esc(ME.phone || ME.email || '')}</p>
+    <p><b>${LANG === 'bn' ? 'ভূমিকা:' : 'Role:'}</b> ${esc(ME.role)}</p>
+    <p><b>${LANG === 'bn' ? 'ব্যালেন্স:' : 'Balance:'}</b> ${tk(ME.balance || 0)}</p>
+    <p><b>${LANG === 'bn' ? 'রেফারেল কোড:' : 'Referral code:'}</b> ${esc(ME.referral_code || '—')}</p>
+    <div class="row"><button onclick="closeModal();scrollToId('wallet')">${t('viewBalance')}</button><button class="ghost" onclick="closeModal()">Close</button></div>`);
+}
+// v1.4: Campaign — current offers + our ongoing commission campaigns.
+function openCampaign() {
+  const list = OFFERS || [];
+  showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${t('tileCampaign')}</h3></div>
+    <p class="muted">${LANG === 'bn' ? 'চলমান ক্যাম্পেইন ও অফার:' : 'Ongoing campaigns and offers:'}</p>
+    <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'দৈনিক ১% কমিশন' : 'Daily 1% commission'}</h3><p>${LANG === 'bn' ? 'ব্যালেন্সে প্রতিদিন ১% কমিশন — ৳১০০০ থাকলে দিনে ৳১০, মাসে ৳৩০০। রেফারেল বোনাসের টাকায় দৈনিক কমিশন হয় না।' : 'Earn 1% every day on your wallet balance — Tk1000 earns Tk10/day, Tk300/month. Referral bonus money earns no daily commission.'}</p></div>
+    <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'জমায় সাথে সাথে ১% বোনাস' : 'Instant 1% deposit bonus'}</h3><p>${LANG === 'bn' ? 'প্রতিটি জমা approve হলে সাথে সাথে ১% বোনাস পাবেন।' : 'You get an instant 1% bonus on every approved deposit.'}</p></div>
+    <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'রেফার করুন, ৳২০ পান' : 'Refer & earn ৳20'}</h3><p>${LANG === 'bn' ? 'আপনার রেফারেল লিংক দিয়ে কেউ একাউন্ট খুলে approve হলে আপনিই পাবেন ৳২০।' : 'If someone registers via your referral link and gets approved, you get ৳20.'}</p></div>
+    <h3 style="margin-top:14px">${LANG === 'bn' ? 'চলমান অফার' : 'Current offers'} (${list.length})</h3>
+    ${list.length ? list.map((o) => `<div class="oprow" style="margin:6px 0">${opLogo(o.operator)}<span><b>${esc(LANG === 'bn' && o.title_bn ? o.title_bn : o.title)}</b> — ${tk(o.price)}</span></div>`).join('') : `<p class="muted">—</p>`}
+    <div class="row" style="margin-top:12px"><button onclick="closeModal();scrollToId('offers')">${LANG === 'bn' ? 'সব অফার দেখুন' : 'See all offers'}</button><button class="ghost" onclick="closeModal()">Close</button></div>`);
+}
+// v1.4: App About — name, version, contact, payment info.
+function openAbout() {
+  showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>Digital Recharge</h3></div>
+    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৪.০' : 'Telecom Recharge & Offers — version 1.4.0'}</p>
+    <p>${LANG === 'bn' ? 'মোবাইল রিচার্জ, ইন্টারনেট প্যাক, ড্রাইভ অফার ও বিল পেমেন্ট — সব এক জায়গায়।' : 'Mobile recharge, internet packs, drive offers and bill payment — all in one place.'}</p>
+    <p><b>${LANG === 'bn' ? 'যোগাযোগ:' : 'Contact:'}</b> <a href="tel:01833990407">01833990407</a> · <a href="mailto:amilih933@gmail.com">amilih933@gmail.com</a></p>
+    <p><b>${LANG === 'bn' ? 'পেমেন্ট (bKash/Nagad):' : 'Payment (bKash/Nagad):'}</b> 01833990497</p>
+    <p class="muted">${LANG === 'bn' ? 'ওয়েব অ্যাপ — Play Store-এ নেই। Chrome থেকে Install App চাপলে ফোনে অ্যাপের মতো বসে যাবে।' : 'Web app only — not on the Play Store. Tap Install App in Chrome to add it to your phone like an app.'}</p>
+    <div class="row"><button class="ghost" onclick="closeModal()">Close</button></div>`);
+}
+// v1.4: Forgot PIN — no OTP reset flow; the admin resets it.
+function showForgotPin() {
+  showModal(`<h3>${t('forgotPin')}</h3>
+    <p>${LANG === 'bn' ? 'PIN ভুলে গেলে অ্যাডমিনকে জানান — অ্যাডমিন আপনার PIN রিসেট করে দেবেন।' : 'If you forgot your PIN, contact the admin — the admin will reset it for you.'}</p>
+    <p><b>${LANG === 'bn' ? 'ফোন:' : 'Phone:'}</b> <a href="tel:01833990407">01833990407</a></p>
+    <div class="row"><a class="btn" href="tel:01833990407">${LANG === 'bn' ? 'কল করুন' : 'Call now'}</a><button class="ghost" onclick="closeModal()">Close</button></div>`);
+}
 const tk = (n) => '৳' + Number(n).toLocaleString('en-US');
 const dt = (s) => s ? new Date(s).toLocaleString(LANG === 'bn' ? 'bn-BD' : 'en-GB') : '';
 function toggleLang() { LANG = LANG === 'en' ? 'bn' : 'en'; localStorage.setItem('dkt_lang', LANG); applyLang(); renderAll(); }
@@ -67,6 +179,7 @@ function applyLang() {
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.getElementById('langBtn').textContent = LANG === 'en' ? 'বাংলা' : 'English';
   document.documentElement.lang = LANG === 'bn' ? 'bn' : 'en';
+  setTicker();
 }
 function scrollToId(id) { document.getElementById(id).scrollIntoView({ behavior: 'smooth' }); }
 async function api(path, opts) {
@@ -110,7 +223,7 @@ document.getElementById('modal').addEventListener('click', (e) => { if (e.target
 
 function renderOperators() {
   document.getElementById('operatorGrid').innerHTML = (PUB?.operators || []).map((o) =>
-    `<div class="card op"><span class="dot">${esc(o[0])}</span>${esc(o)} <span class="badge green">Active</span></div>`).join('');
+    `<div class="card op">${opLogo(o)}${esc(o)} <span class="badge green">Active</span></div>`).join('');
   // v1.2: service cards are clickable — they open a detail view.
   document.getElementById('serviceGrid').innerHTML = SERVICES().map((s) =>
     `<div class="card" style="cursor:pointer" onclick="openService('${esc(s.key)}')"><h3>${esc(LANG === 'bn' ? (s.title_bn || s.title) : s.title)}</h3><p>${esc(s.description)}</p><p class="muted">${esc(s.details || '')}</p><p class="muted">${LANG === 'bn' ? 'ভিতরে দেখুন →' : 'See inside →'}</p></div>`).join('');
@@ -121,7 +234,7 @@ function renderOperators() {
   const canBuy = ME && ME.role === 'customer';
   document.getElementById('offerGrid').innerHTML = list.length ? list.map((o) => `
     <div class="card">
-      <span class="badge">${esc(o.operator)} · ${esc(o.type)}</span>
+      <span class="oprow">${opLogo(o.operator)}<span><b>${esc(o.operator)}</b> · <span class="badge">${esc(o.type)}</span></span></span>
       <h3 style="margin-top:8px">${esc(LANG === 'bn' && o.title_bn ? o.title_bn : o.title)}</h3>
       <p>${esc(o.description)}${o.details ? ' — ' + esc(o.details) : ''}</p>
       <p class="muted">${o.validity_days ? 'Validity: ' + o.validity_days + ' days' : 'No expiry'}</p>
@@ -145,7 +258,7 @@ function serviceOffers(key) {
 }
 function offerCard(o) {
   const canBuy = ME && ME.role === 'customer';
-  return `<div class="card"><span class="badge">${esc(o.operator)} · ${esc(o.type)}</span>
+  return `<div class="card"><span class="oprow">${opLogo(o.operator)}<span><b>${esc(o.operator)}</b> · <span class="badge">${esc(o.type)}</span></span></span>
     <h3 style="margin-top:8px">${esc(LANG === 'bn' && o.title_bn ? o.title_bn : o.title)}</h3>
     <p>${esc(o.description)}${o.details ? ' — ' + esc(o.details) : ''}</p>
     <p class="muted">${o.validity_days ? 'Validity: ' + o.validity_days + ' days' : 'No expiry'}</p>
@@ -159,7 +272,7 @@ function openService(key) {
   if (key === 'recharge') {
     showModal(`<h3>${title}</h3><p class="muted">${esc(s.description)}</p>
       <form onsubmit="doCustomRecharge(event)">
-        <label>Operator</label><select name="operator">${(PUB?.operators || []).map((x) => `<option>${esc(x)}</option>`).join('')}</select>
+        <label>${LANG === 'bn' ? 'অপারেটর' : 'Operator'}</label>${opTilesHTML('recharge', (PUB?.operators || [])[0])}
         <label>${LANG === 'bn' ? 'যে নম্বরে রিচার্জ যাবে' : 'Number to recharge'}</label>
         <input name="target_number" required placeholder="01XXXXXXXXX" pattern="01[3-9][0-9]{8}" value="${ME && ME.phone ? esc(ME.phone) : ''}">
         <label>${LANG === 'bn' ? 'এমাউন্ট (৳) — যেকোনো টাকা' : 'Amount (Tk) — any amount'}</label>
@@ -229,12 +342,14 @@ async function doBill(e) {
 // ---------- Auth ----------
 function openAuth(mode) {
   const ref = new URLSearchParams(location.search).get('ref') || '';
-  showModal(`<h3>${mode === 'login' ? t('login') : t('register')}</h3>
+  showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>Digital Recharge</h3></div>
+    <h3 style="text-align:center">${mode === 'login' ? t('login') : t('register')}</h3>
     <form onsubmit="doAuth(event,'${mode}')">
       ${mode === 'register' ? `<label>Name / নাম</label><input name="name" required maxlength="60">` : ''}
       <label>${LANG === 'bn' ? 'ফোন নম্বর বা ইমেইল' : 'Phone number or email'}</label>
       <input name="identifier" required placeholder="01XXXXXXXXX or email">
       <label>PIN (4 digits)</label><input name="pin" required pattern="\\d{4}" maxlength="4" inputmode="numeric" type="password">
+      ${mode === 'login' ? `<div class="authlinks"><a href="#" onclick="event.preventDefault();showForgotPin()">${t('forgotPin')}</a><a href="#" onclick="event.preventDefault();openHelpline()">${t('helpline')}</a></div>` : ''}
       ${mode === 'register' ? `<label>Referral code (optional)</label><input name="ref" value="${esc(ref)}" placeholder="e.g. AB12CD">
       <hr><p><b>${LANG === 'bn' ? 'একাউন্ট খোলার ফি ৳২৯৯' : 'Account-opening fee Tk299'}</b></p>
       <p class="muted">${LANG === 'bn' ? 'এই নম্বরে ৳২৯৯ Send Money করুন, তারপর TrxID দিন। অ্যাডমিন দেখে একাউন্ট approve করবেন।' : 'Send Tk299 to this number, then enter the TrxID. The admin approves your account after verifying it.'} <b>${esc(PUB?.payment_number || '01833990497')}</b></p>
@@ -270,6 +385,9 @@ function afterLogin() {
   document.getElementById('admin').classList.toggle('hidden', !(ME && (ME.role === 'admin' || ME.role === 'moderator')));
   const chip = document.getElementById('userChip');
   chip.classList.toggle('hidden', !ME);
+  const pill = document.getElementById('balPill');
+  pill.classList.toggle('hidden', !ME);
+  if (ME) { pill.textContent = '৳' + Number(ME.balance || 0).toLocaleString('en-US') + ' · ' + t('viewBalance'); }
   if (ME) { chip.innerHTML = `<span class="badge">${esc(ME.name)} · ${esc(ME.role)}</span>`; loadWallet(); if (ME.role === 'admin' || ME.role === 'moderator') loadAdmin(); }
   renderOperators();
 }
@@ -279,6 +397,8 @@ async function loadWallet() {
   try {
     const w = await api('/api/wallet');
     document.getElementById('balance').textContent = Number(w.balance).toLocaleString('en-US');
+    const pill = document.getElementById('balPill');
+    if (pill && ME) pill.textContent = '৳' + Number(w.balance).toLocaleString('en-US') + ' · ' + t('viewBalance');
     document.getElementById('refBadge').textContent = 'Referral code: ' + (ME.referral_code || '—');
     document.getElementById('commissionNote').textContent = LANG === 'bn' ? 'দৈনিক কমিশন ১% — আজকের কমিশন লগইনে যোগ হয়।' : 'Daily commission 1% — credited once a day on login.';
     const row = (o, extra) => `<tr><td>${esc(o.offer_title || o.method || o.type || '')}</td><td>${tk(o.price ?? o.amount ?? 0)}</td><td>${esc(o.status || '')}</td><td>${dt(o.created_at)}</td><td>${extra || ''}</td></tr>`;
@@ -299,7 +419,7 @@ function buyOffer(offerId) {
   const o = OFFERS.find((x) => x.id === offerId);
   showModal(`<h3>${esc(o.title)} — ${tk(o.price)}</h3>
     <form onsubmit="doBuy(event,${offerId})">
-      <label>Operator</label><select name="operator">${(PUB?.operators || []).map((x) => `<option>${esc(x)}</option>`).join('')}</select>
+      <label>${LANG === 'bn' ? 'অপারেটর' : 'Operator'}</label>${opTilesHTML('buy', o.operator || (PUB?.operators || [])[0])}
       <label>${LANG === 'bn' ? 'যে নম্বরে রিচার্জ/অফার যাবে' : 'Number to recharge'}</label>
       <input name="target_number" required placeholder="01XXXXXXXXX" pattern="01[3-9][0-9]{8}" value="${ME && ME.phone ? esc(ME.phone) : ''}">
       <p class="muted">${LANG === 'bn' ? 'ওয়ালেট থেকে টাকা কাটবে। অ্যাডমিন নিজে হাতে অফারটি দেবেন।' : 'Wallet balance will be deducted. The admin fulfils this manually.'}</p>

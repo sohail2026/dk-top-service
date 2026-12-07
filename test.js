@@ -1,9 +1,11 @@
-// DK Top Service — tests
+// Digital Recharge — tests
 // Pure-logic tests always run. Integration tests run only when
 // DATABASE_URL is set (they use a dedicated test database and a
 // TEST admin PIN from the environment — never the real admin PIN).
 // Usage:  DATABASE_URL=postgresql://.../dk_top_service_test ADMIN_PIN=1234 node test.js
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { calcCommission, calcCommissionBase, calcWithdraw, calcInstantBonus, makeReferralCode, dhakaDate, OPERATORS, OFFER_TYPES, SIGNUP_FEE, REFERRAL_BONUS } = require('./server');
 
 let passed = 0, failed = 0;
@@ -511,7 +513,7 @@ async function integration() {
     const html = home.buf.toString();
     assert.ok(!html.includes('automatic telecom API'), 'footer still mentions the API');
     assert.ok(!html.includes('No auto-recharge'), 'hero line still present');
-    assert.ok(html.includes('DK Top Service'));
+    assert.ok(html.includes('Digital Recharge'));
   });
 
   // ---- v1.3 PWA install ----
@@ -520,11 +522,11 @@ async function integration() {
     assert.strictEqual(m.status, 200);
     assert.ok(m.contentType.includes('application/manifest+json'), m.contentType);
     const man = JSON.parse(m.buf.toString());
-    assert.strictEqual(man.name, 'DK Top Service');
-    assert.strictEqual(man.short_name, 'DK Top Service');
+    assert.strictEqual(man.name, 'Digital Recharge');
+    assert.strictEqual(man.short_name, 'Digital Recharge');
     assert.strictEqual(man.display, 'standalone');
     assert.strictEqual(man.start_url, '/');
-    assert.strictEqual(man.theme_color, '#0b5ed7');
+    assert.strictEqual(man.theme_color, '#d81e6e');
     assert.ok(Array.isArray(man.icons) && man.icons.length >= 3);
     assert.ok(man.icons.some((i) => i.sizes === '192x192'));
     assert.ok(man.icons.some((i) => i.sizes === '512x512' && i.purpose === 'any'));
@@ -543,7 +545,7 @@ async function integration() {
     assert.strictEqual(r.status, 200);
     assert.ok(r.contentType.includes('javascript'), r.contentType);
     const js = r.buf.toString();
-    assert.ok(js.includes('dk-top-service-v1.3.0'), 'versioned cache name missing');
+    assert.ok(js.includes('digital-recharge-v1.4.0'), 'versioned cache name missing');
     assert.ok(js.includes("startsWith('/api/')"), 'API bypass missing');
     assert.ok(js.includes("'/index.html'"), 'offline shell fallback missing');
   });
@@ -553,7 +555,7 @@ async function integration() {
     const html = home.buf.toString();
     assert.ok(html.includes('rel="manifest"'), 'manifest link missing');
     assert.ok(html.includes('manifest.webmanifest'), 'manifest href missing');
-    assert.ok(html.includes('name="theme-color" content="#0b5ed7"'), 'theme-color missing');
+    assert.ok(html.includes('name="theme-color" content="#d81e6e"'), 'theme-color missing');
     assert.ok(html.includes('rel="apple-touch-icon"'), 'apple touch icon missing');
     assert.ok(html.includes('id="installBtn"'), 'Install button missing');
   });
@@ -584,6 +586,69 @@ async function integration() {
     assert.strictEqual(pub.body.offers.filter((o) => o.type === 'drive' || o.type === 'combo').length, 4);
     // Clean up the stray offer so the suite ends on the seeded state.
     await pool.query("DELETE FROM offers WHERE title = '2'");
+  });
+
+  // ---- v1.4 Top Service design + Digital Recharge rename ----
+  await icheck('v1.4: home HTML has the Top Service layout — ticker, 7 menu tiles, 2 banners, 4-item bottom nav', async () => {
+    const home = await callRaw(null, '/');
+    assert.strictEqual(home.status, 200);
+    const html = home.buf.toString();
+    assert.ok(html.includes('id="tickerTrack"'), 'ticker missing');
+    const tiles = (html.match(/class="tile"/g) || []).length;
+    assert.strictEqual(tiles, 7, 'expected 7 menu tiles, got ' + tiles);
+    const banners = (html.match(/class="banner b/g) || []).length;
+    assert.strictEqual(banners, 2, 'expected 2 promo banners, got ' + banners);
+    assert.ok(html.includes('id="bnHome"') && html.includes('id="bnHistory"') && html.includes('id="bnHelpline"') && html.includes('id="bnProfile"'), 'bottom nav missing an item');
+    assert.ok(!html.includes('DK Top Service'), 'old brand name still in home HTML');
+    assert.ok(html.includes('Digital Recharge'), 'new brand name missing from home HTML');
+  });
+  await icheck('v1.4: ticker and banners use OUR rules (1%, ৳20 referrer) — not theirs', async () => {
+    const home = await callRaw(null, '/');
+    const html = home.buf.toString();
+    assert.ok(html.includes('Daily 1% commission'), 'banner 1 missing our daily 1% rule');
+    assert.ok(html.includes('৳20'), 'banner 2 missing our ৳20 referral rule');
+    assert.ok(!html.includes('30 taka per 1000') && !html.includes('প্রতি হাজারে ৩০'), 'their 30/1000 rule leaked in');
+    assert.ok(!html.includes('100 টাকা বোনাস'), 'their 100 taka referral leaked in');
+    const r = await callRaw(null, '/app.js');
+    const js = r.buf.toString();
+    assert.ok(js.includes("ticker: 'Daily 1% commission"), 'ticker string missing our rules');
+    assert.ok(!js.includes('প্রতি হাজারে ৩০ টাকা কমিশন'), 'their ticker text leaked in');
+  });
+  await icheck('v1.4: operator logo files are bundled locally and served as PNG', async () => {
+    for (const p of ['/operators/grameenphone.png', '/operators/banglalink.png', '/operators/robi.png', '/operators/airtel.png', '/operators/teletalk.png']) {
+      const r = await callRaw(null, p);
+      assert.strictEqual(r.status, 200, p);
+      assert.ok(r.contentType.includes('image/png'), p + ' -> ' + r.contentType);
+      assert.ok(r.buf.length > 1000, p + ' too small');
+    }
+    const r = await callRaw(null, '/app.js');
+    const js = r.buf.toString();
+    assert.ok(js.includes('function opLogo'), 'opLogo helper missing');
+    assert.ok(js.includes("OP_LOGOS = { Grameenphone: 'grameenphone.png'"), 'operator logo map missing');
+    assert.ok(js.includes('opTilesHTML'), 'operator tile selector missing');
+    assert.ok(js.includes('function selectOp'), 'selectOp missing');
+  });
+  await icheck('v1.4: Campaign / App About / Helpline / Profile / Forgot PIN exist in app.js', async () => {
+    const r = await callRaw(null, '/app.js');
+    assert.strictEqual(r.status, 200);
+    const js = r.buf.toString();
+    assert.ok(js.includes('function openCampaign'), 'openCampaign missing');
+    assert.ok(js.includes('function openAbout'), 'openAbout missing');
+    assert.ok(js.includes('function openHelpline'), 'openHelpline missing');
+    assert.ok(js.includes('function openProfile'), 'openProfile missing');
+    assert.ok(js.includes('function openHistory'), 'openHistory missing');
+    assert.ok(js.includes('function showForgotPin'), 'showForgotPin missing');
+    assert.ok(js.includes('Forgot PIN?'), 'Forgot PIN link text missing');
+    assert.ok(js.includes('function navHome'), 'navHome missing');
+    assert.ok(js.includes('function tileAddMoney'), 'tileAddMoney missing');
+    assert.ok(js.includes('function tileWithdraw'), 'tileWithdraw missing');
+    assert.ok(js.includes('function tileReferral'), 'tileReferral missing');
+  });
+  await icheck('v1.4: server brand is Digital Recharge everywhere (PDF + startup log)', async () => {
+    const srv = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+    assert.ok(!srv.includes('DK Top Service'), 'old brand name still in server.js');
+    assert.ok(srv.includes("ADMIN_NAME = 'Digital Recharge'"), 'ADMIN_NAME not renamed');
+    assert.ok(srv.includes("doc.fontSize(18).text('Digital Recharge'"), 'PDF title not renamed');
   });
 
   server.close();

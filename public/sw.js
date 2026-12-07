@@ -1,8 +1,8 @@
-// DK Top Service — service worker (v1.3.0)
+// Digital Recharge — service worker (v1.4.0)
 // App shell (static files) is cached so the app opens offline.
 // API calls are NEVER cached: login/session and all POSTs always hit
 // the network, so balances, orders and approvals are never stale.
-const CACHE_NAME = 'dk-top-service-v1.3.0';
+const CACHE_NAME = 'digital-recharge-v1.4.0';
 const APP_SHELL = [
   '/',
  '/index.html',
@@ -14,6 +14,11 @@ const APP_SHELL = [
   '/icon-512.png',
   '/icon-512-maskable.png',
   '/apple-touch-icon.png',
+  '/operators/grameenphone.png',
+  '/operators/banglalink.png',
+  '/operators/robi.png',
+  '/operators/airtel.png',
+  '/operators/teletalk.png',
 ];
 
 self.addEventListener('install', (event) => {

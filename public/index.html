@@ -3,25 +3,26 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DK Top Service — Telecom Recharge & Offers</title>
-<meta name="theme-color" content="#0b5ed7">
+<title>Digital Recharge — Telecom Recharge &amp; Offers</title>
+<meta name="theme-color" content="#d81e6e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="DK Top Service">
+<meta name="apple-mobile-web-app-title" content="Digital Recharge">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header>
-  <img class="logo" src="/logo.png" alt="DK Top Service logo">
-  <div class="brand">DK Top Service<small data-i18n="tagline">Telecom Recharge &amp; Offers</small></div>
+  <img class="logo" src="/logo.png" alt="Digital Recharge logo">
+  <div class="brand">Digital Recharge<small data-i18n="tagline">Telecom Recharge &amp; Offers</small></div>
   <nav>
     <a href="#operators" data-i18n="navOperators">Operators</a>
     <a href="#services" data-i18n="navServices">Services</a>
     <a href="#offers" data-i18n="navOffers">Offers</a>
     <a href="#contact" data-i18n="navContact">Contact</a>
     <span id="userChip" class="hidden"></span>
+    <button class="balpill hidden" id="balPill" onclick="scrollToId('wallet')">৳0</button>
     <button class="ghost" id="installBtn" onclick="installApp()" data-i18n="installApp">Install App</button>
     <button class="langbtn" id="langBtn" onclick="toggleLang()">বাংলা</button>
     <button class="ghost" id="loginBtn" onclick="openAuth('login')" data-i18n="login">Log in</button>
@@ -30,20 +31,27 @@
   </nav>
 </header>
 
-<div class="hero">
-  <div class="wrap">
-    <h1 data-i18n="heroTitle">Premium Telecom Solutions for Modern Bangladesh</h1>
-    <p data-i18n="heroSub">All mobile operator services, recharge, internet and telecom solutions in one platform. Premium service at your fingertips.</p>
-    <div class="cta">
-      <button onclick="scrollToId('offers')" data-i18n="explore">Explore Services</button>
-      <button class="ghost" onclick="scrollToId('contact')" data-i18n="contactUs">Contact Us</button>
-    </div>
-  </div>
-</div>
+<div class="ticker"><div class="ticker-track" id="tickerTrack"></div></div>
 
 <main class="wrap">
+  <section id="home" style="padding-top:6px">
+    <div class="tiles">
+      <button class="tile" onclick="tileAddMoney()"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg></span><span data-i18n="tileAddMoney">Add Money</span></button>
+      <button class="tile" onclick="scrollToId('offers')"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span><span data-i18n="tileSpecial">Special offer</span></button>
+      <button class="tile" onclick="openService('drive')"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></span><span data-i18n="tileDrive">Drive Package</span></button>
+      <button class="tile" onclick="openService('recharge')"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span><span data-i18n="tileRecharge">Mobile Recharge</span></button>
+      <button class="tile" onclick="tileWithdraw()"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg></span><span data-i18n="tileCashout">Cash Out</span></button>
+      <button class="tile" onclick="openCampaign()"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15 9a4 4 0 010 6M18 7a8 8 0 010 10"/></svg></span><span data-i18n="tileCampaign">Campaign</span></button>
+      <button class="tile" onclick="openAbout()"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span><span data-i18n="tileAbout">App About</span></button>
+    </div>
+    <div class="banners">
+      <button class="banner b1" onclick="tileAddMoney()"><h3 data-i18n="banner1Title">Daily 1% commission</h3><p data-i18n="banner1Sub">Earn 1% every day on your wallet balance — plus an instant 1% bonus on every approved deposit.</p></button>
+      <button class="banner b2" onclick="tileReferral()"><h3 data-i18n="banner2Title">Refer &amp; earn ৳20</h3><p data-i18n="banner2Sub">Share your referral link — when your friend registers and is approved, you get ৳20.</p></button>
+    </div>
+  </section>
+
   <section id="operators">
-    <h2 data-i18n="operatorsTitle">Top Service Telecom Operators</h2>
+    <h2 data-i18n="operatorsTitle">Digital Recharge Telecom Operators</h2>
     <p class="sub" data-i18n="operatorsSub">All operators are active.</p>
     <div class="grid" id="operatorGrid"></div>
   </section>
@@ -127,11 +135,18 @@
 
 <footer>
   <div class="wrap">
-    <h3>DK Top Service</h3>
-    <p>© 2026 DK Top Service. All rights reserved.</p>
-    <p class="muted" style="color:#9db6e8" data-i18n="footerNote">Web app only — not on the Play Store. Recharge, internet and bill payment in one place.</p>
+    <h3>Digital Recharge</h3>
+    <p>© 2026 Digital Recharge. All rights reserved.</p>
+    <p class="muted" style="color:#fbd9e8" data-i18n="footerNote">Web app only — not on the Play Store. Recharge, internet and bill payment in one place.</p>
   </div>
 </footer>
+
+<nav class="bottomnav">
+  <button class="on" id="bnHome" onclick="navHome()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span data-i18n="navHome">Home</span></button>
+  <button id="bnHistory" onclick="openHistory()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span data-i18n="navHistory">History</span></button>
+  <button id="bnHelpline" onclick="openHelpline()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13a8 8 0 0116 0"/><rect x="2" y="13" width="4" height="6" rx="1"/><rect x="18" y="13" width="4" height="6" rx="1"/><path d="M20 19a3 3 0 01-3 3h-3"/></svg><span data-i18n="navHelpline">Helpline</span></button>
+  <button id="bnProfile" onclick="openProfile()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span data-i18n="navProfile">Profile</span></button>
+</nav>
 
 <div class="modal hidden" id="modal"><div class="box" id="modalBox"></div></div>
 <script src="/app.js"></script>

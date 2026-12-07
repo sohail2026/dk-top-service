@@ -1,5 +1,5 @@
 // ============================================================
-// DK Top Service — telecom recharge & offers web app
+// Digital Recharge — telecom recharge & offers web app
 // Owner: Tahsan Ahmad Sohel | Contact: 01833990407
 // Stack: Node.js + Express + PostgreSQL (Neon free tier)
 // Modelled on topservicebd.com (same sections, BLUE theme instead
@@ -39,7 +39,7 @@ types.setTypeParser(20, (v) => parseInt(v, 10)); // BIGINT
 
 const PORT = process.env.PORT || 3000;
 const ADMIN_EMAIL = 'amilih933@gmail.com';
-const ADMIN_NAME = 'DK Top Service';
+const ADMIN_NAME = 'Digital Recharge';
 const CONTACT_PHONE = '01833990407';
 const DEFAULT_PAYMENT_NUMBER = '01833990497'; // bKash/Nagad — admin can change it in the panel
 const SESSION_DAYS = 7;
@@ -1240,7 +1240,7 @@ function sendPdf(res, title, label, headers, rows, totalLine) {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${label}.pdf"`);
   doc.pipe(res);
-  doc.fontSize(18).text('DK Top Service', { align: 'left' });
+  doc.fontSize(18).text('Digital Recharge', { align: 'left' });
   doc.fontSize(13).text(title + ' — ' + label);
   doc.moveDown();
   doc.fontSize(10);
@@ -1257,7 +1257,7 @@ function sendPdf(res, title, label, headers, rows, totalLine) {
   });
   doc.moveDown();
   if (totalLine) doc.fontSize(12).text(totalLine);
-  doc.fontSize(9).text('Generated on ' + new Date().toLocaleString('en-GB') + ' (Dhaka time). DK Top Service — Contact 01833990407.');
+  doc.fontSize(9).text('Generated on ' + new Date().toLocaleString('en-GB') + ' (Dhaka time). Digital Recharge — Contact 01833990407.');
   doc.end();
 }
 app.get('/api/admin/reports/sales.pdf', auth, staffOnly, ah(async (req, res) => {
@@ -1392,7 +1392,7 @@ app.use((err, req, res, next) => {
 
 if (require.main === module) {
   initDb().then(() => {
-    app.listen(PORT, () => console.log('DK Top Service running on port ' + PORT));
+    app.listen(PORT, () => console.log('Digital Recharge running on port ' + PORT));
   }).catch((e) => {
     console.error('Failed to start:', e);
     process.exit(1);
