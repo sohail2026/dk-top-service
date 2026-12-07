@@ -39,6 +39,7 @@
       <button class="tile" onclick="tileWithdraw()"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg></span><span data-i18n="tileCashout">Cash Out</span></button>
       <button class="tile" onclick="openCampaign()"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15 9a4 4 0 010 6M18 7a8 8 0 010 10"/></svg></span><span data-i18n="tileCampaign">Campaign</span></button>
       <button class="tile" onclick="openAbout()"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span><span data-i18n="tileAbout">App About</span></button>
+      <button class="tile" onclick="tileDownline()"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span data-i18n="tileDownline">Downline</span></button>
     </div>
     <div class="banners" id="bannersBox">
       <button class="banner b1" onclick="tileAddMoney()"><h3 data-i18n="banner1Title">Daily 1% commission</h3><p data-i18n="banner1Sub">Earn 1% every day on your wallet balance — plus an instant 1% bonus on every approved deposit.</p></button>
@@ -76,7 +77,7 @@
       <div class="row">
         <span class="badge" id="ovUsers"></span><span class="badge amber" id="ovDep"></span>
         <span class="badge amber" id="ovOrd"></span><span class="badge amber" id="ovWd"></span>
-        <span class="badge" id="ovFund"></span><span class="badge" id="ovFundOut"></span><span class="badge" id="ovAdminBal"></span><span class="badge amber" id="ovAcc"></span>
+        <span class="badge" id="ovFund"></span><span class="badge" id="ovFundOut"></span><span class="badge" id="ovAdminBal"></span><span class="badge amber" id="ovAcc"></span><span class="badge amber" id="ovUpg"></span>
         <button class="small" onclick="loadAdmin()" data-i18n="refresh">Refresh</button>
       </div>
     </div>

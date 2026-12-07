@@ -15,7 +15,7 @@ const I18N = {
     installDone: 'App installed!',
     ticker: 'Daily 1% commission on your balance • Instant 1% bonus on every approved deposit • Refer a friend — you get ৳20 when they are approved • Minimum withdrawal ৳500 (5% charge) • ',
     tileAddMoney: 'Add Money', tileSpecial: 'Special offer', tileDrive: 'Drive Package',
-    tileRecharge: 'Mobile Recharge', tileCashout: 'Cash Out', tileCampaign: 'Campaign', tileAbout: 'App About',
+    tileRecharge: 'Mobile Recharge', tileCashout: 'Cash Out', tileCampaign: 'Campaign', tileAbout: 'App About', tileDownline: 'Downline',
     banner1Title: 'Daily 1% commission',
     banner1Sub: 'Earn 1% every day on your wallet balance — plus an instant 1% bonus on every approved deposit.',
     banner2Title: 'Refer & earn ৳20',
@@ -38,7 +38,7 @@ const I18N = {
     installDone: 'অ্যাপ ইনস্টল হয়েছে!',
     ticker: 'ব্যালেন্সে প্রতিদিন ১% কমিশন • প্রতিটি জমায় সাথে সাথে ১% বোনাস • বন্ধুকে রেফার করলে আপনিই পাবেন ৳২০ • সর্বনিম্ন তোলা ৳৫০০ (৫% চার্জ) • ',
     tileAddMoney: 'টাকা যোগ করুন', tileSpecial: 'Special offer', tileDrive: 'ড্রাইভ প্যাকেজ',
-    tileRecharge: 'মোবাইল রিচার্জ', tileCashout: 'ক্যাশ আউট', tileCampaign: 'Campaign', tileAbout: 'App About',
+    tileRecharge: 'মোবাইল রিচার্জ', tileCashout: 'ক্যাশ আউট', tileCampaign: 'Campaign', tileAbout: 'App About', tileDownline: 'ডাউনলাইন',
     banner1Title: 'দৈনিক ১% কমিশন',
     banner1Sub: 'ব্যালেন্সে প্রতিদিন ১% কমিশন পান — সাথে প্রতিটি জমায় সাথে সাথে ১% বোনাস।',
     banner2Title: 'রেফার করুন, ৳২০ পান',
@@ -155,6 +155,10 @@ function bindBannerSwipe() {
 function tileAddMoney() { if (!ME) { openAuth('register'); return; } openDeposit(); }
 function tileWithdraw() { if (!ME) { openAuth('register'); return; } openWithdraw(); }
 function tileReferral() { if (!ME) { openAuth('register'); return; } openReferral(); }
+// v1.6.4: the Downline home tile — opens the downline screen (list +
+// create form). Retailer sees only their downline list; House/DGM
+// create accounts from their own balance; Moderator/Admin free.
+function tileDownline() { if (!ME) { openAuth('login'); return; } openDownline(); }
 // v1.4: bottom navigation — exactly Home / History / Helpline / Profile.
 function setBottomNav(active) {
   ['bnHome', 'bnHistory', 'bnHelpline', 'bnProfile'].forEach((id) => document.getElementById(id).classList.toggle('on', id === active));
@@ -274,7 +278,44 @@ function openProfile() {
       <button onclick="closeModal();openHelpline()"><span>${t('helpline')}</span><span class="chev">›</span></button>
       <button onclick="openPinReset()"><span>${LANG === 'bn' ? 'পিন রিসেট' : 'PIN reset'}</span><span class="chev">›</span></button>
     </div>
+    ${['retailer', 'dgm'].includes(ME.role) ? '<div id="upgBox" style="margin-top:14px"></div>' : ''}
     <div class="row" style="margin-top:14px"><button class="danger" onclick="logout()">${t('logout')}</button><button class="ghost" onclick="closeModal()">Close</button></div>`);
+  if (['retailer', 'dgm'].includes(ME.role)) loadUpgradeBox();
+}
+// v1.6.4: level upgrade — fixed fee by TARGET level (to DGM Tk99, to
+// House Tk199). The fee must sit in the user's own balance; it is
+// deducted only when an admin/moderator approves. House sees no
+// upgrade option (this box is not rendered for them).
+const UPGRADE_FEES = { dgm: 99, house: 199 };
+async function loadUpgradeBox() {
+  const box = document.getElementById('upgBox');
+  if (!box) return;
+  try {
+    const reqs = await api('/api/level-upgrade');
+    const pending = reqs.find((r) => r.status === 'pending');
+    const last = reqs[0];
+    if (pending) {
+      box.innerHTML = `<h3>${LANG === 'bn' ? 'লেভেল আপডেট' : 'Level upgrade'}</h3><p class="muted">${LANG === 'bn' ? 'অনুরোধ পাঠানো হয়েছে — অ্যাডমিন/মডারেটর যাচাই করছেন।' : 'Request sent — an admin/moderator is verifying it.'}<br>${esc((pending.from_level || '').toUpperCase())} → ${esc((pending.to_level || '').toUpperCase())} — ৳${pending.fee}<br>${LANG === 'bn' ? 'অনুমোদন হলেই তোমার ব্যালেন্স থেকে টাকা কাটবে।' : 'The fee is deducted from your balance only on approval.'}</p>`;
+      return;
+    }
+    const targets = ME.role === 'retailer' ? ['dgm', 'house'] : ['house'];
+    const bal = Number(ME.balance || 0);
+    box.innerHTML = `<h3>${LANG === 'bn' ? 'লেভেল আপডেট' : 'Level upgrade'}</h3>
+      ${last && last.status === 'rejected' ? `<p class="muted">${LANG === 'bn' ? 'আগের অনুরোধ বাতিল হয়েছে — আবার চেষ্টা করতে পারো।' : 'Your last request was rejected — you can try again.'}</p>` : ''}
+      <p class="muted">${LANG === 'bn' ? 'তোমার বর্তমান লেভেল: ' : 'Your current level: '}<b>${esc((ME.role || '').toUpperCase())}</b> · ${LANG === 'bn' ? 'ব্যালেন্স: ' : 'Balance: '}${tk(bal)}</p>
+      ${targets.map((to) => { const fee = UPGRADE_FEES[to]; const ok = bal >= fee; return `<div class="row" style="margin-top:8px"><button ${ok ? '' : 'disabled'} onclick="requestLevelUpgrade('${to}')">${LANG === 'bn' ? to.toUpperCase() + '-এ আপডেট করুন — ৳' + fee : 'Upgrade to ' + to.toUpperCase() + ' — Tk' + fee}</button>${ok ? '' : `<span class="muted">${LANG === 'bn' ? 'ব্যালেন্সে ৳' + fee + ' থাকতে হবে।' : 'You need Tk' + fee + ' in your balance.'}</span>`}</div>`; }).join('')}
+      <p class="muted">${LANG === 'bn' ? 'অ্যাডমিন বা মডারেটর যাচাই করে অনুমোদন দিলে তবেই তোমার ব্যালেন্স থেকে টাকা কাটবে আর লেভেল বদলাবে।' : 'The fee is deducted and your level changes only after an admin or moderator verifies and approves it.'}</p>`;
+  } catch (err) { box.innerHTML = `<p class="muted">${esc(err.message || 'Error')}</p>`; }
+}
+function requestLevelUpgrade(toLevel) {
+  const fee = UPGRADE_FEES[toLevel];
+  confirmDlg((LANG === 'bn' ? toLevel.toUpperCase() + '-এ আপডেটের অনুরোধ পাঠাবে? ফি ৳' + fee + ' — অ্যাডমিন/মডারেটর অনুমোদন দিলে তোমার ব্যালেন্স থেকে কাটবে।' : 'Send an upgrade request to ' + toLevel.toUpperCase() + '? Fee Tk' + fee + ' — deducted from your balance only after an admin/moderator approves.'), LANG === 'bn' ? 'অনুরোধ পাঠান' : 'Send request', async () => {
+    try {
+      await api('/api/level-upgrade', { method: 'POST', body: JSON.stringify({ to_level: toLevel }) });
+      alert(LANG === 'bn' ? 'অনুরোধ পাঠানো হয়েছে! অ্যাডমিন/মডারেটর যাচাই করে অনুমোদন দেবেন।' : 'Request sent! An admin/moderator will verify and approve it.');
+      loadUpgradeBox();
+    } catch (err) { alert(err.message || 'Error'); }
+  });
 }
 function openProfilePhoto() {
   showModal(`<h3>${LANG === 'bn' ? 'প্রোফাইল ছবি' : 'Profile photo'}</h3>
@@ -390,16 +431,26 @@ function fallbackCopy(text, done) {
 // they are never replaced by hardcoded text. Tiered level fees
 // (RETAILER ৳199 / DGM ৳249 / HOUSE ৳299) live in that server notice,
 // never a flat ৳299.
-function openAbout() {
+// v1.6.4: version 1.6.4; the server About now includes the demo's
+// intro + rules 1-4 (no flat-299 rule). openAbout waits for PUB when
+// it is not loaded yet — rendering before /api/public returns used to
+// show "No notice yet." on a cold load. The About text renders its
+// line breaks (the rules list needs them).
+async function openAbout() {
   setBottomNav('');
+  if (!PUB) {
+    showScreen('about', t('tileAbout'), `<p class="muted">${LANG === 'bn' ? 'লোড হচ্ছে…' : 'Loading…'}</p>`);
+    try { await loadPublic(); } catch (e) { console.error(e); }
+    if (SCREEN !== 'about') return;
+  }
   const notice = PUB?.notice ? (LANG === 'bn' ? PUB.notice.bn : PUB.notice.en) : '';
   const about = PUB?.about ? (LANG === 'bn' ? PUB.about.bn : PUB.about.en) : (LANG === 'bn' ? 'মোবাইল রিচার্জ, ইন্টারনেট প্যাক, ড্রাইভ অফার ও বিল পেমেন্ট — সব এক জায়গায়।' : 'Mobile recharge, internet packs, drive offers and bill payment — all in one place.');
   const phone = PUB?.contact_phone || '01833990407';
   const pay = PUB?.payment_number || '01833990497';
   showScreen('about', t('tileAbout'), `
     <p>${LANG === 'bn' ? 'আসসালামু আলাইকুম! Digital Recharge-এ স্বাগতম।' : 'Assalamu alaikum! Welcome to Digital Recharge.'}</p>
-    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৬.৩' : 'Telecom Recharge & Offers — version 1.6.3'}</p>
-    <p>${esc(about)}</p>
+    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৬.৪' : 'Telecom Recharge & Offers — version 1.6.4'}</p>
+    <p>${esc(about).replace(/\n/g, '<br>')}</p>
     <h3 style="margin-top:14px">${t('rulesTitle')}</h3>
     <div class="notice">${notice ? esc(notice).replace(/\n/g, '<br>') : (LANG === 'bn' ? 'নোটিশ এখনো দেওয়া হয়নি।' : 'No notice yet.')}</div>
     <p><b>${LANG === 'bn' ? 'যোগাযোগ:' : 'Contact:'}</b> <a href="tel:${esc(phone)}">${esc(phone)}</a> · <a href="mailto:amilih933@gmail.com">amilih933@gmail.com</a></p>
@@ -464,10 +515,11 @@ function setBusy(form, busy) {
 function closeModal() { document.getElementById('modal').classList.add('hidden'); }
 document.getElementById('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
 
-// v1.4.1: the home screen is ONLY header + ticker + 7 tiles + 2 banners +
+// v1.4.1: the home screen is ONLY header + ticker + 8 tiles + 2 banners +
 // bottom nav. The offers list lives INSIDE the "Special offer" tile as a
 // modal (same type tabs + cards, with operator logos) — never on the home
 // page. Services are reached from the tiles' detail views.
+// v1.6.4: the 8th tile is Downline (opens the downline screen).
 // v1.6: Packages has 4 tabs — Voice (minute packs), callRate (per-second
 // packs), Bundle (combo offers), Internet (GB offers) — plus an operator
 // logo row that filters the packs.
@@ -788,11 +840,30 @@ async function openReferral() {
 // ---------- v1.6: reseller downline ----------
 // My downline = users who joined via my referral link, plus accounts I
 // created. House creates DGM/Retailer, DGM creates Retailer, Moderator
-// (staff) creates Retailer/DGM/House, Retailer creates none. A created
-// account MUST pay its level fee (bKash/Nagad + TrxID) and wait for
-// admin approval — no more skipping. Any upper level can give balance
-// to a lower one. Levels show in BIG CAPITAL letters.
+// (staff) creates Retailer/DGM/House, Retailer creates none. Any upper
+// level can give balance to a lower one. Levels show in BIG CAPITAL
+// letters.
+// v1.6.4: NO bKash/Nagad + TrxID, NO admin approval. House/DGM pay
+// the level fee minus Tk20 from their OWN balance immediately
+// (Retailer 199→179, DGM 249→229, House 299→279); Moderator and
+// Admin create FREE. The new account is approved at once and the
+// money goes to the admin balance. Insufficient balance blocks
+// creation. History records who created which account and how much
+// was paid.
 const LEVEL_RANK = { retailer: 1, dgm: 2, house: 3, admin: 4, moderator: 0 };
+// v1.6.4: the exact amount deducted from the creator's own balance
+// when they create a downline account at this level (fee minus Tk20;
+// Moderator/Admin pay nothing).
+function dlCharge(level) {
+  const fees = PUB?.rules?.level_fees || { retailer: 199, dgm: 249, house: 299 };
+  if (ME.role === 'admin' || ME.role === 'moderator') return 0;
+  return Math.max(0, (fees[level] || 0) - 20);
+}
+function dlChargeText(level) {
+  const c = dlCharge(level);
+  if (c === 0) return LANG === 'bn' ? 'ফ্রি — কোনো টাকা লাগবে না, একাউন্ট সাথে সাথে চালু হবে।' : 'Free — no fee, the account is active immediately.';
+  return LANG === 'bn' ? 'তোমার ব্যালেন্স থেকে ৳' + c + ' কাটবে — একাউন্ট সাথে সাথে চালু হবে, টাকা অ্যাডমিনের কাছে যাবে।' : 'Tk' + c + ' will be deducted from your balance — the account is active immediately, the money goes to the admin.';
+}
 async function openDownline() {
   const list = await api('/api/downline');
   const canCreate = ['admin', 'house', 'dgm', 'moderator'].includes(ME.role);
@@ -807,10 +878,9 @@ async function openDownline() {
       <label>${LANG === 'bn' ? 'নাম' : 'Name'}</label><input name="name" required maxlength="60">
       <label>${LANG === 'bn' ? 'ফোন নম্বর বা ইমেইল' : 'Phone number or email'}</label><input name="identifier" required placeholder="01XXXXXXXXX or email">
       <label>PIN (4 digits)</label><input name="pin" required pattern="\\d{4}" maxlength="4" inputmode="numeric" type="password">
-      <label>${LANG === 'bn' ? 'লেভেল' : 'Level'}</label><select name="level">${levels.map((l) => `<option value="${l}">${l.toUpperCase()} — ৳${fees[l]}</option>`).join('')}</select>
-      <p class="muted">${LANG === 'bn' ? 'নতুন একাউন্টের লেভেল ফি (RETAILER ৳' + fees.retailer + ' / DGM ৳' + fees.dgm + ' / HOUSE ৳' + fees.house + ') bKash/Nagad + TrxID দিয়ে জমা দিতে হবে — অ্যাডমিন approve করলে তবেই চালু হবে।' : 'The new account pays its level fee (RETAILER ৳' + fees.retailer + ' / DGM ৳' + fees.dgm + ' / HOUSE ৳' + fees.house + ') via bKash/Nagad + TrxID — it becomes active only after admin approval.'}</p>
-      <label>${LANG === 'bn' ? 'ফি দিয়েছেন কিভাবে' : 'How the fee was paid'}</label><select name="method"><option>bKash</option><option>Nagad</option></select>
-      <label>TrxID (${LANG === 'bn' ? 'লেভেল ফি' : 'level fee'})</label><input name="trxid" required placeholder="e.g. 9HX7K2M4PQ">
+      <label>${LANG === 'bn' ? 'লেভেল' : 'Level'}</label><select name="level" onchange="document.getElementById('dlCharge').textContent=dlChargeText(this.value)">${levels.map((l) => { const c = dlCharge(l); return `<option value="${l}">${l.toUpperCase()} — ${c === 0 ? (LANG === 'bn' ? 'ফ্রি' : 'Free') : '৳' + c}</option>`; }).join('')}</select>
+      <p class="muted" id="dlCharge">${dlChargeText(levels[0])}</p>
+      <p class="muted">${LANG === 'bn' ? 'লেভেল ফি-র থেকে ৳২০ কম কাটবে (RETAILER ৳' + fees.retailer + '→৳' + (fees.retailer - 20) + ' / DGM ৳' + fees.dgm + '→৳' + (fees.dgm - 20) + ' / HOUSE ৳' + fees.house + '→৳' + (fees.house - 20) + ')। ব্যালেন্সে টাকা না থাকলে একাউন্ট খোলা যাবে না। হিস্টোরিতে কে কোন একাউন্ট খুলেছে আর কত টাকা দিয়েছে, তা থাকবে।' : 'The level fee minus Tk20 is charged (RETAILER ৳' + fees.retailer + '→৳' + (fees.retailer - 20) + ' / DGM ৳' + fees.dgm + '→৳' + (fees.dgm - 20) + ' / HOUSE ৳' + fees.house + '→৳' + (fees.house - 20) + '). If your balance is too low the account cannot be created. History records who created which account and how much was paid.'}</p>
       <div class="row"><button type="submit">${LANG === 'bn' ? 'একাউন্ট বানান' : 'Create account'}</button></div>
       <p class="muted" id="dlErr"></p></form><hr>` : ''}
     <h3>${LANG === 'bn' ? 'ডাউনলাইন ইউজার' : 'Downline users'} (${list.length})</h3>
@@ -823,8 +893,8 @@ async function doCreateDownline(e) {
   const idf = String(f.get('identifier') || '');
   setBusy(e.target, true);
   try {
-    const j = await api('/api/downline', { method: 'POST', body: JSON.stringify({ name: f.get('name'), phone: idf.includes('@') ? '' : idf, email: idf.includes('@') ? idf : '', pin: f.get('pin'), level: f.get('level'), method: f.get('method'), trxid: f.get('trxid') }) });
-    closeModal(); alert((LANG === 'bn' ? 'ডাউনলাইন একাউন্ট জমা হয়েছে! লেভেল: ' : 'Downline account submitted! Level: ') + (j.role || '').toUpperCase() + (LANG === 'bn' ? ' — অ্যাডমিন ৳' + j.fee + ' ফি যাচাই করে approve করবেন।' : ' — the admin will approve it after verifying the Tk' + j.fee + ' fee.')); openDownline();
+    const j = await api('/api/downline', { method: 'POST', body: JSON.stringify({ name: f.get('name'), phone: idf.includes('@') ? '' : idf, email: idf.includes('@') ? idf : '', pin: f.get('pin'), level: f.get('level') }) });
+    closeModal(); alert((LANG === 'bn' ? 'ডাউনলাইন একাউন্ট চালু হয়েছে! লেভেল: ' : 'Downline account is active! Level: ') + (j.role || '').toUpperCase() + (j.charged > 0 ? (LANG === 'bn' ? ' — তোমার ব্যালেন্স থেকে ৳' + j.charged + ' কাটা হয়েছে।' : ' — Tk' + j.charged + ' was deducted from your balance.') : (LANG === 'bn' ? ' — কোনো ফি লাগেনি।' : ' — no fee was charged.'))); openDownline(); loadWallet();
   } catch (err) { setBusy(e.target, false); showFormErr('dlErr', err); }
 }
 function giveBalance(id, name) {
@@ -855,10 +925,11 @@ async function loadAdmin() {
     document.getElementById('ovDep').textContent = 'Pending deposits: ' + ov.pending_deposits;
     document.getElementById('ovOrd').textContent = 'Pending orders: ' + ov.pending_orders;
     document.getElementById('ovWd').textContent = 'Pending withdrawals: ' + ov.pending_withdrawals;
-    document.getElementById('ovFund').textContent = 'Fund IN (offer sales): ' + tk(ov.fund_in_total ?? ov.fund_total ?? 0);
+    document.getElementById('ovFund').textContent = 'Fund IN: ' + tk(ov.fund_in_total ?? ov.fund_total ?? 0);
     document.getElementById('ovFundOut').textContent = 'Fund OUT (payouts): ' + tk(ov.fund_out_total || 0);
     document.getElementById('ovAdminBal').textContent = 'Admin wallet: ' + tk(ov.admin_balance || 0);
     document.getElementById('ovAcc').textContent = 'Pending accounts: ' + (ov.pending_accounts || 0);
+    document.getElementById('ovUpg').textContent = 'Level upgrades: ' + (ov.pending_upgrades || 0);
     document.getElementById('adminRoleNote').textContent = ME.role === 'moderator'
       ? (LANG === 'bn' ? 'মডারেটর: জমা/অর্ডার/তোলা অনুমোদন ও অফার পরিচালনা করতে পারবেন। পেমেন্ট নম্বর, সেটিংস, ইউজার ও ব্যালেন্স বদলাতে পারবেন না।' : 'Moderator: you can approve deposits/orders/withdrawals and manage offers. You cannot change the payment number, settings, users or balances.')
       : '';
@@ -886,7 +957,7 @@ async function renderAdminTab() {
       body.innerHTML = `<h3>Pending accounts (${accs.length}) — level opening fee</h3>` + (accs.length ? `<table><tr><th>User</th><th>Level</th><th>Fee</th><th>TrxID</th><th>Referred by</th><th></th></tr>${accs.map((a) => `<tr><td>${esc(a.name)}<br><span class="muted">${esc(a.phone || a.email || '')}</span></td><td>${esc((a.role || '').toUpperCase())}</td><td>${esc(a.signup_method || '')} — ${tk(a.fee_amount || 0)}</td><td>${esc(a.signup_trxid || '')}</td><td>${esc(a.referrer_name || '—')}</td><td>${ME.role === 'admin' ? `<button class="small" onclick="decideAccount(${a.id},'approve')">Approve</button> <button class="small danger" onclick="decideAccount(${a.id},'reject')">Reject</button>` : '<span class="muted">Admin only</span>'}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
     } else if (ADMIN_TAB === 'fund') {
       const f = await api('/api/admin/fund');
-      body.innerHTML = `<h3>Fund IN (আসবে) — total ${tk(f.fund_in_total ?? f.total)}</h3><p class="muted">${LANG === 'bn' ? 'অফার বিক্রির টাকা এখানে জমা হয়; বাতিল/ফেরত হলে এখান থেকে কমে।' : 'Offer-sale money is collected here; rejected/refunded orders remove it again.'}</p>`
+      body.innerHTML = `<h3>Fund IN (আসবে) — total ${tk(f.fund_in_total ?? f.total)}</h3><p class="muted">${LANG === 'bn' ? 'অফার বিক্রির টাকা, ডাউনলাইন একাউন্টের ফি ও লেভেল আপডেটের ফি এখানে জমা হয়; বাতিল/ফেরত হলে এখান থেকে কমে।' : 'Offer-sale money, downline account fees and level-upgrade fees are collected here; rejected/refunded orders remove it again.'}</p>`
         + (f.entries.length ? `<table><tr><th>Date</th><th>User</th><th>Description</th><th>Amount</th></tr>${f.entries.map((e) => `<tr><td>${dt(e.created_at)}</td><td>${esc(e.name)}</td><td>${esc(e.description)}</td><td>${e.amount >= 0 ? '+' : ''}${tk(e.amount)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>')
         + `<h3 style="margin-top:16px">Fund OUT (যাবে) — total ${tk(f.fund_out_total || 0)}</h3><p class="muted">${LANG === 'bn' ? 'অ্যাডমিন অর্ডার পূরণ করলে বা তোলা অনুমোদন করলে এই টাকা বাইরে যায়।' : 'Money paid out when the admin fulfils an order or approves a withdrawal.'}</p>`
         + (f.payouts && f.payouts.length ? `<table><tr><th>Date</th><th>User</th><th>Description</th><th>Amount</th></tr>${f.payouts.map((e) => `<tr><td>${dt(e.created_at)}</td><td>${esc(e.name)}</td><td>${esc(e.description)}</td><td>${tk(e.amount)}</td></tr>`).join('')}</table>` : '<p class="muted">—</p>')
@@ -912,10 +983,11 @@ async function renderAdminTab() {
         <table style="margin-top:10px"><tr><th>Key</th><th>Title</th><th>Description</th><th></th></tr>
         ${svcs.map((s) => `<tr><td>${esc(s.service_key)}</td><td>${esc(s.title)}<br><span class="muted">${esc(s.title_bn || '')}</span></td><td>${esc(s.description)}</td><td><button class="small" onclick="serviceForm(${s.id})">Edit</button> <button class="small danger" onclick="deleteService(${s.id})">Delete</button></td></tr>`).join('')}</table>`;
     } else if (ADMIN_TAB === 'pending') {
-      const [deps, ords, wds] = await Promise.all([api('/api/admin/deposits?status=pending'), api('/api/admin/orders?status=pending'), api('/api/admin/withdrawals?status=pending')]);
+      const [deps, ords, wds, ups] = await Promise.all([api('/api/admin/deposits?status=pending'), api('/api/admin/orders?status=pending'), api('/api/admin/withdrawals?status=pending'), api('/api/admin/level-upgrades?status=pending')]);
       body.innerHTML = `<h3>Deposits (${deps.length})</h3>` + (deps.length ? `<table><tr><th>User</th><th>Method</th><th>Amount</th><th>TrxID</th><th></th></tr>${deps.map((d) => `<tr><td>${esc(d.name)}<br><span class="muted">${esc(d.phone || d.email || '')}</span></td><td>${esc(d.method)}</td><td>${tk(d.amount)}</td><td>${esc(d.trxid)}</td><td><button class="small" onclick="decide('deposits',${d.id},'approve')">Approve</button> <button class="small danger" onclick="decide('deposits',${d.id},'reject')">Reject</button></td></tr>`).join('')}</table>` : '<p class="muted">—</p>')
         + `<h3>Orders (${ords.length})</h3>` + (ords.length ? `<table><tr><th>User</th><th>Offer</th><th>Number</th><th>Price</th><th></th></tr>${ords.map((o) => `<tr><td>${esc(o.name)}</td><td>${esc(o.offer_title)} (${esc(o.operator)})${o.order_kind && o.order_kind !== 'offer' ? `<br><span class="muted">${esc(o.order_kind)}${o.bill_type ? ' · ' + esc(o.bill_type) : ''}${o.bill_month ? ' · ' + esc(o.bill_month) : ''}${o.account_number ? ' · Ac: ' + esc(o.account_number) : ''}</span>` : ''}</td><td>${esc(o.target_number)}</td><td>${tk(o.price)}</td><td>${o.order_kind === 'bill' ? `<button class="small" onclick="viewBill(${o.id})">Bill photo</button> ` : ''}<button class="small" onclick="decide('orders',${o.id},'complete')">Complete</button> <button class="small danger" onclick="decide('orders',${o.id},'reject')">Reject &amp; refund</button></td></tr>`).join('')}</table>` : '<p class="muted">—</p>')
-        + `<h3>Withdrawals (${wds.length})</h3>` + (wds.length ? `<table><tr><th>User</th><th>Method</th><th>Amount</th><th>Charge</th><th>Gets</th><th></th></tr>${wds.map((w) => `<tr><td>${esc(w.name)}</td><td>${esc(w.method)} → ${esc(w.number)}</td><td>${tk(w.amount)}</td><td>${tk(w.charge)}</td><td>${tk(w.net)}</td><td><button class="small" onclick="decide('withdrawals',${w.id},'approve')">Approve</button> <button class="small danger" onclick="decide('withdrawals',${w.id},'reject')">Reject &amp; refund</button></td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
+        + `<h3>Withdrawals (${wds.length})</h3>` + (wds.length ? `<table><tr><th>User</th><th>Method</th><th>Amount</th><th>Charge</th><th>Gets</th><th></th></tr>${wds.map((w) => `<tr><td>${esc(w.name)}</td><td>${esc(w.method)} → ${esc(w.number)}</td><td>${tk(w.amount)}</td><td>${tk(w.charge)}</td><td>${tk(w.net)}</td><td><button class="small" onclick="decide('withdrawals',${w.id},'approve')">Approve</button> <button class="small danger" onclick="decide('withdrawals',${w.id},'reject')">Reject &amp; refund</button></td></tr>`).join('')}</table>` : '<p class="muted">—</p>')
+        + `<h3>Level upgrades (${ups.length})</h3><p class="muted">${LANG === 'bn' ? 'ফি (DGM ৳৯৯ / HOUSE ৳১৯৯) ইউজারের নিজের ব্যালেন্সে থাকতে হবে — অনুমোদন দিলেই কাটবে, বাতিল করলে কিছুই কাটবে না।' : 'The fee (DGM Tk99 / HOUSE Tk199) must sit in the user’s own balance — deducted only on approval, nothing on rejection.'}</p>` + (ups.length ? `<table><tr><th>User</th><th>Upgrade</th><th>Fee</th><th>Date</th><th></th></tr>${ups.map((u) => `<tr><td>${esc(u.user_name)}<br><span class="muted">${esc(u.user_phone || '')}</span></td><td>${esc((u.from_level || '').toUpperCase())} → ${esc((u.to_level || '').toUpperCase())}</td><td>${tk(u.fee)}</td><td>${dt(u.created_at)}</td><td><button class="small" onclick="decideUpgrade(${u.id},'approve')">Approve</button> <button class="small danger" onclick="decideUpgrade(${u.id},'reject')">Reject</button></td></tr>`).join('')}</table>` : '<p class="muted">—</p>');
     } else if (ADMIN_TAB === 'offers') {
       const offers = await api('/api/admin/offers');
       body.innerHTML = `<button onclick="offerForm()">+ Add Offer</button>
@@ -995,6 +1067,16 @@ async function renderAdminTab() {
 async function decide(kind, id, action) {
   await api('/api/admin/' + kind + '/' + id + '/' + action, { method: 'POST' });
   loadAdmin(); loadWallet();
+}
+// v1.6.4: approve/reject a level-upgrade request (admin or moderator).
+// Approval deducts the fee from the user's own balance and changes
+// their level; rejection deducts nothing. A 402 means the user's
+// balance is too low — the request stays pending.
+async function decideUpgrade(id, action) {
+  try {
+    await api('/api/admin/level-upgrades/' + id + '/' + action, { method: 'POST' });
+    loadAdmin();
+  } catch (err) { alert(err.message || 'Error'); }
 }
 async function decideAccount(id, action) {
   const j = await api('/api/admin/accounts/' + id + '/' + action, { method: 'POST' });

@@ -37,9 +37,21 @@
 //     referral link (referred_by) or were created by them: House can
 //     create DGM/Retailer, DGM can create Retailer, Moderator can
 //     create Retailer/DGM/House, Retailer creates none.
-//   - A downline account created by a reseller MUST pay its level
-//     fee (bKash/Nagad + TrxID) and wait for admin approval — no
-//     more skipping the fee (v1.5's skip rule was cancelled).
+//   - A downline account created by a reseller (v1.6.4, owner-
+//     confirmed 2026-12-07): NO bKash/Nagad + TrxID, NO admin
+//     approval. House/DGM pay the level fee MINUS Tk20 from their
+//     OWN balance immediately (Retailer 199→179, DGM 249→229,
+//     House 299→279), the new account is approved at once, and the
+//     money goes to the ADMIN balance. Moderator creates accounts
+//     FREE. Insufficient balance blocks creation. History records
+//     who created which account and how much was paid. No referral
+//     bonus on a direct downline creation (the Tk20 discount is
+//     the creator's benefit).
+//   - Level upgrade (v1.6.4): fixed fee by TARGET level — to DGM
+//     Tk99, to House Tk199. The fee must sit in the user's own
+//     balance; an admin OR moderator verifies and approves, and
+//     the fee is deducted only on approval. On rejection nothing
+//     is deducted.
 //   - An upper level can give balance to a lower level (transfer).
 //   - Resellers keep all customer rules (daily 1%, instant 1%,
 //     referral Tk20) and CAN buy offers — only admin/moderator staff
@@ -77,8 +89,11 @@ const WITHDRAW_CHARGE_RATE = 0.05;  // 5%
 // moderators explicitly where the rules say so).
 const RESELLER_LEVELS = ['retailer', 'dgm', 'house'];
 const LEVEL_RANK = { retailer: 1, dgm: 2, house: 3, admin: 4, moderator: 0 };
-// v1.6: level account-opening fees (paid at registration / downline
-// creation via bKash/Nagad + TrxID; admin approves before login).
+// v1.6: level account-opening fees. v1.6.4: downline creation no longer
+// uses bKash/Nagad + TrxID — House/DGM pay the fee minus Tk20 from
+// their OWN balance (instant approval, money to the admin balance),
+// Moderator/Admin create free. Registration still pays via bKash/Nagad
+// + TrxID and waits for admin approval.
 const LEVEL_FEES = { retailer: 199, dgm: 249, house: 299 };
 const LEVEL_LABELS = { retailer: 'RETAILER', dgm: 'DGM', house: 'HOUSE', moderator: 'MODERATOR' };
 
@@ -108,8 +123,42 @@ const MAX_IMAGE_BYTES = 600 * 1024; // banner / profile / KYC photos, max ~600 K
 // them in Admin Panel → Settings; the DB settings win over these.
 const DEFAULT_TICKER_EN = 'Daily 1% commission on your balance • Instant 1% bonus on every approved deposit • Refer a friend — you get ৳20 when they are approved • Minimum withdrawal ৳500 (5% charge) • ';
 const DEFAULT_TICKER_BN = 'ব্যালেন্সে প্রতিদিন ১% কমিশন • প্রতিটি জমায় সাথে সাথে ১% বোনাস • বন্ধুকে রেফার করলে আপনিই পাবেন ৳২০ • সর্বনিম্ন তোলা ৳৫০০ (৫% চার্জ) • ';
-const DEFAULT_ABOUT_EN = 'Mobile recharge, internet packs, drive offers and bill payment — all in one place.';
-const DEFAULT_ABOUT_BN = 'মোবাইল রিচার্জ, ইন্টারনেট প্যাক, ড্রাইভ অফার ও বিল পেমেন্ট — সব এক জায়গায়।';
+// v1.6.4: the live About now also carries the demo's short intro and
+// rules 1-4 as an "আমাদের নিয়মাবলী" section. The demo's rule 5 (flat
+// Tk299 account-opening fee) is NOT included — the real fee is tiered
+// by level (RETAILER 199 / DGM 249 / HOUSE 299). The OLD_* taglines
+// are the v1.6 defaults still stored in live DBs — initDb replaces
+// them with the expanded text (an admin-edited About is never reset).
+const OLD_ABOUT_EN = 'Mobile recharge, internet packs, drive offers and bill payment — all in one place.';
+const OLD_ABOUT_BN = 'মোবাইল রিচার্জ, ইন্টারনেট প্যাক, ড্রাইভ অফার ও বিল পেমেন্ট — সব এক জায়গায়।';
+const DEFAULT_ABOUT_EN = `Assalamu alaikum. Digital Recharge is a simple and reliable mobile recharge platform. Here you can buy mobile recharge, drive minute packs, internet packs and bundle offers on any operator — 24 hours a day, any time.
+Add money via bKash or Nagad and place your order; once the admin confirms it, your order is complete.
+
+Our rules
+1. Daily commission: 1% commission is added automatically every day on your balance.
+2. Instant bonus: you get a 1% bonus as soon as your Add Money is approved.
+3. Referral bonus: if someone opens an account via your referral link, you get Tk20.
+4. Cash out: minimum withdrawal Tk500, 5% charge. Money is sent to your bKash or Nagad account.
+
+Mobile recharge, internet packs, drive offers and bill payment — all in one place.`;
+const DEFAULT_ABOUT_BN = `আসসালামু আলাইকুম। Digital Recharge একটি সহজ ও নির্ভরযোগ্য মোবাইল রিচার্জ প্ল্যাটফর্ম। এখানে আপনি যেকোনো অপারেটরে মোবাইল রিচার্জ, ড্রাইভ মিনিট প্যাক, ইন্টারনেট প্যাক ও বান্ডল অফার কিনতে পারবেন — দিনরাত ২৪ ঘণ্টা, যেকোনো সময়।
+বিকাশ বা নগদে টাকা যোগ করে অর্ডার করুন, অ্যাডমিন কনফার্ম করলেই আপনার অর্ডার সম্পন্ন হবে।
+
+আমাদের নিয়মাবলী
+১. ডেইলি কমিশন: আপনার ব্যালেন্সের উপর প্রতিদিন ১% কমিশন অটো যোগ হবে।
+২. ইনস্ট্যান্ট বোনাস: এড মানি অ্যাপ্রুভ হলেই সাথে সাথে ১% বোনাস পাবেন।
+৩. রেফার বোনাস: আপনার রেফার লিংকে কেউ অ্যাকাউন্ট খুললে আপনি পাবেন ৳২০।
+৪. ক্যাশ আউট: সর্বনিম্ন উত্তোলন ৳৫০০, চার্জ ৫%। বিকাশ বা নগদ অ্যাকাউন্টে টাকা পাঠানো হয়।
+
+মোবাইল রিচার্জ, ইন্টারনেট প্যাক, ড্রাইভ অফার ও বিল পেমেন্ট — সব এক জায়গায়।`;
+// v1.6.4: a stored text that is empty or whitespace-only must fall back
+// to its default — an old `||` fallback treats '   ' as a real value,
+// which is how the live English About rendered "No notice yet."
+// (never overwrite an admin-set value).
+async function getTextSetting(key, fallback) {
+  const v = await getSetting(key);
+  return v && v.trim() ? v : fallback;
+}
 
 // ---------------- Pure money helpers (exported for tests) ----------------
 // v1.6 A-to-Z: the rates are admin-editable settings. The pure helpers
@@ -139,6 +188,42 @@ function makeReferralCode() {
   let code = '';
   for (let i = 0; i < 6; i++) code += chars[crypto.randomInt(chars.length)];
   return code;
+}
+// v1.6.4: downline creation is now paid from the CREATOR's own
+// balance, not by bKash/Nagad + TrxID. House/DGM pay the level fee
+// minus Tk20 (the Tk20 is the creator's benefit — the same Tk20 that
+// is the referral bonus for a link registration; no referral bonus is
+// paid on a direct downline creation, so a Moderator cannot farm it
+// by opening free accounts). Moderator and Admin pay nothing.
+// The new account is approved IMMEDIATELY (no pending state, no admin
+// approval) and the fee goes to the ADMIN balance.
+const DOWNLINE_DISCOUNT = 20;
+function downlineCharge(creatorRole, levelFee) {
+  if (creatorRole === 'admin' || creatorRole === 'moderator') return 0;
+  return Math.max(0, levelFee - DOWNLINE_DISCOUNT);
+}
+// v1.6.4: level upgrades — fixed fee by TARGET level, not the
+// difference and not the full new fee. The fee must sit in the user's
+// own balance; it is deducted only when an admin/moderator approves.
+const UPGRADE_FEES = { dgm: 99, house: 199 };
+// v1.6.4: a fee paid to the platform (downline creation, level
+// upgrade) goes to the ADMIN balance — the admin user's own wallet —
+// and is recorded in the admin fund (fund_entries) so the Fund tab
+// shows the income. Payer = the user who paid.
+async function creditAdminFee(client, { payerId, amount, type, description }) {
+  if (!amount || amount <= 0) return;
+  const a = await client.query("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1 FOR UPDATE");
+  if (!a.rows.length) return;
+  const adminId = a.rows[0].id;
+  await client.query('UPDATE users SET balance = balance + $1 WHERE id = $2', [amount, adminId]);
+  await client.query(
+    'INSERT INTO transactions (user_id, type, amount, description, ref_type, ref_id) VALUES ($1,$2,$3,$4,$5,$6)',
+    [adminId, type, amount, description, 'user', payerId]
+  );
+  await client.query(
+    'INSERT INTO fund_entries (order_id, user_id, amount, description) VALUES (NULL,$1,$2,$3)',
+    [payerId, amount, description]
+  );
 }
 // v1.6: who can create a downline account at which level. Admin and
 // Moderator (staff) can create any reseller level; House creates
@@ -371,6 +456,21 @@ CREATE TABLE IF NOT EXISTS kyc_requests (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   decided_at TIMESTAMPTZ
 );
+-- v1.6.4: level-upgrade requests. fee is snapshotted at request time
+-- (fixed by target level: to DGM Tk99, to House Tk199). The fee is
+-- deducted from the user's own balance only when admin/moderator
+-- approves; on rejection nothing is deducted.
+CREATE TABLE IF NOT EXISTS level_upgrades (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  from_level TEXT NOT NULL,
+  to_level TEXT NOT NULL,
+  fee NUMERIC(12,2) NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  decided_at TIMESTAMPTZ,
+  decided_by INTEGER REFERENCES users(id)
+);
 `);
 
   // v1.1 migration: add the new columns to a v1.0 database (no-ops on a
@@ -500,6 +600,25 @@ CREATE TABLE IF NOT EXISTS kyc_requests (
   }
   const nBn = await pool.query("SELECT value FROM settings WHERE key = 'notice_bn'");
   if (nBn.rows.length && nBn.rows[0].value.includes('একাউন্ট খুলতে ৳২৯৯ জমা দিতে হবে')) {
+    await pool.query("UPDATE settings SET value = $1 WHERE key = 'notice_bn'", [DEFAULT_NOTICE_BN]);
+  }
+  // v1.6.4: if the stored About is still the untouched v1.6 one-line
+  // tagline, replace it with the expanded text (demo intro + rules
+  // 1-4); an admin-edited About is never overwritten. And if a stored
+  // notice is empty or whitespace-only (which the `||` fallback cannot
+  // catch), restore the default — that is the "No notice yet." bug.
+  const aEn = await pool.query("SELECT value FROM settings WHERE key = 'about_en'");
+  if (aEn.rows.length && aEn.rows[0].value.trim() === OLD_ABOUT_EN) {
+    await pool.query("UPDATE settings SET value = $1 WHERE key = 'about_en'", [DEFAULT_ABOUT_EN]);
+  }
+  const aBn = await pool.query("SELECT value FROM settings WHERE key = 'about_bn'");
+  if (aBn.rows.length && aBn.rows[0].value.trim() === OLD_ABOUT_BN) {
+    await pool.query("UPDATE settings SET value = $1 WHERE key = 'about_bn'", [DEFAULT_ABOUT_BN]);
+  }
+  if (nEn.rows.length && !nEn.rows[0].value.trim()) {
+    await pool.query("UPDATE settings SET value = $1 WHERE key = 'notice_en'", [DEFAULT_NOTICE_EN]);
+  }
+  if (nBn.rows.length && !nBn.rows[0].value.trim()) {
     await pool.query("UPDATE settings SET value = $1 WHERE key = 'notice_bn'", [DEFAULT_NOTICE_BN]);
   }
   await pool.query('DELETE FROM sessions WHERE expires_at < NOW()');
@@ -743,16 +862,16 @@ app.get('/api/public', ah(async (req, res) => {
   const instantPct = await getInstantBonusRate() * 100;
   const wdPct = await getWithdrawChargeRate() * 100;
   res.json({
-    version: '1.6.3',
+    version: '1.6.4',
     contact_phone: await getContactPhone(), contact_email: ADMIN_EMAIL,
     payment_number: await getSetting('payment_number') || DEFAULT_PAYMENT_NUMBER,
     operators: OPERATORS, offer_types: OFFER_TYPES,
     offers: offers.rows,
     banners: banners.rows,
-    ticker: { en: await getSetting('ticker_en') || DEFAULT_TICKER_EN, bn: await getSetting('ticker_bn') || DEFAULT_TICKER_BN },
-    about: { en: await getSetting('about_en') || DEFAULT_ABOUT_EN, bn: await getSetting('about_bn') || DEFAULT_ABOUT_BN },
+    ticker: { en: await getTextSetting('ticker_en', DEFAULT_TICKER_EN), bn: await getTextSetting('ticker_bn', DEFAULT_TICKER_BN) },
+    about: { en: await getTextSetting('about_en', DEFAULT_ABOUT_EN), bn: await getTextSetting('about_bn', DEFAULT_ABOUT_BN) },
     services: services.rows.map((s) => ({ id: s.id, key: s.service_key, title: s.title, title_bn: s.title_bn, description: s.description, details: s.details })),
-    notice: { en: await getSetting('notice_en') || DEFAULT_NOTICE_EN, bn: await getSetting('notice_bn') || DEFAULT_NOTICE_BN },
+    notice: { en: await getTextSetting('notice_en', DEFAULT_NOTICE_EN), bn: await getTextSetting('notice_bn', DEFAULT_NOTICE_BN) },
     rules: {
       daily_commission: dailyPct + '%', referral_bonus: await getReferralBonus(),
       referral_bonus_to: 'referrer',
@@ -1067,21 +1186,26 @@ app.post('/api/downline', auth, ah(async (req, res) => {
   if (!canCreateDownline(role, level)) {
     return res.status(403).json({ error: 'You can only create accounts below your own level' });
   }
+  // v1.6.4: NO bKash/Nagad + TrxID, NO admin approval. The level fee
+  // minus Tk20 is deducted from the CREATOR's own balance immediately
+  // (Retailer 199→179, DGM 249→229, House 299→279); Moderator and
+  // Admin create accounts FREE. The new account is approved at once
+  // and the money goes to the admin balance. Insufficient balance
+  // blocks creation. No referral bonus is paid on a direct downline
+  // creation — the Tk20 discount IS the creator's benefit, and the
+  // Tk20 referral bonus stays only for accounts that register via a
+  // referral link (see /api/register).
   const fee = (await getLevelFees())[level];
+  const charge = downlineCharge(role, fee);
   const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
   const phone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
   const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const pin = req.body.pin;
-  const method = req.body.method;
-  const trxid = typeof req.body.trxid === 'string' ? req.body.trxid.trim().toUpperCase() : '';
   if (!name || name.length > 60) return res.status(400).json({ error: 'Enter a valid name' });
   if (!phone && !email) return res.status(400).json({ error: 'Give a mobile number or an email' });
   if (phone && !validPhone(phone)) return res.status(400).json({ error: 'Enter a valid mobile number (01XXXXXXXXX)' });
   if (email && !validEmail(email)) return res.status(400).json({ error: 'Enter a valid email address' });
   if (!validPin(pin)) return res.status(400).json({ error: 'Enter a 4-digit PIN' });
-  const methods = (await getSetting('payment_methods') || 'bKash,Nagad').split(',');
-  if (!methods.includes(method)) return res.status(400).json({ error: 'Choose how the Tk' + fee + ' ' + LEVEL_LABELS[level] + ' fee was paid' });
-  if (!/^[A-Z0-9]{6,20}$/.test(trxid)) return res.status(400).json({ error: 'Enter the TrxID of the Tk' + fee + ' level fee payment' });
   if (phone) {
     const e = await pool.query('SELECT id FROM users WHERE phone = $1', [phone]);
     if (e.rows.length) return res.status(409).json({ error: 'An account already exists with this number' });
@@ -1090,9 +1214,14 @@ app.post('/api/downline', auth, ah(async (req, res) => {
     const e = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
     if (e.rows.length) return res.status(409).json({ error: 'An account already exists with this email' });
   }
-  const used = await pool.query('SELECT id FROM signup_payments WHERE trxid = $1', [trxid]);
-  if (used.rows.length) return res.status(409).json({ error: 'This TrxID has already been used for an account-opening fee' });
-  const id = await withTx(async (client) => {
+  const result = await withTx(async (client) => {
+    if (charge > 0) {
+      const bal = await client.query('SELECT balance FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
+      if (Number(bal.rows[0].balance) < charge) {
+        return { status: 402, body: { error: 'Not enough balance — you need Tk' + charge + ' in your own balance to create a ' + LEVEL_LABELS[level] + ' account' } };
+      }
+      await deductBalance(client, req.user.id, charge);
+    }
     let code = makeReferralCode();
     for (let i = 0; i < 5; i++) {
       const c = await client.query('SELECT id FROM users WHERE referral_code = $1', [code]);
@@ -1100,16 +1229,115 @@ app.post('/api/downline', auth, ah(async (req, res) => {
       code = makeReferralCode();
     }
     const r = await client.query(
-      "INSERT INTO users (name, phone, email, pin_hash, role, referral_code, referred_by, status, signup_method, signup_trxid) VALUES ($1,$2,$3,$4,$5,$6,$7,'pending',$8,$9) RETURNING id, referral_code",
-      [name, phone || null, email || null, hashPin(pin), level, code, req.user.id, method, trxid]
+      "INSERT INTO users (name, phone, email, pin_hash, role, referral_code, referred_by, status, signup_method, signup_trxid) VALUES ($1,$2,$3,$4,$5,$6,$7,'approved','balance',NULL) RETURNING id, referral_code",
+      [name, phone || null, email || null, hashPin(pin), level, code, req.user.id]
     );
+    const newId = r.rows[0].id;
     await client.query(
-      'INSERT INTO signup_payments (user_id, method, amount, trxid) VALUES ($1,$2,$3,$4)',
-      [r.rows[0].id, method, fee, trxid]
+      "INSERT INTO signup_payments (user_id, method, amount, trxid, status, decided_at) VALUES ($1,'balance',$2,$3,'approved',NOW())",
+      [newId, charge, 'BALANCE-' + newId]
     );
-    return r.rows[0];
+    // History: who created which account and how much was paid.
+    await client.query(
+      "INSERT INTO transactions (user_id, type, amount, description, ref_type, ref_id) VALUES ($1,'downline_fee',$2,$3,'user',$4)",
+      [req.user.id, -charge, 'Downline account: ' + name + ' (' + LEVEL_LABELS[level] + ') — Tk' + charge, newId]
+    );
+    if (charge > 0) {
+      await creditAdminFee(client, {
+        payerId: req.user.id, amount: charge, type: 'downline_fee',
+        description: 'Downline account fee — ' + name + ' (' + LEVEL_LABELS[level] + '), created by ' + (req.user.name || 'upline'),
+      });
+    }
+    return { status: 200, body: { ok: true, approved: true, id: newId, referral_code: r.rows[0].referral_code, role: level, fee, charged: charge } };
   });
-  res.json({ ok: true, pending: true, id: id.id, referral_code: id.referral_code, role: level, fee });
+  res.status(result.status).json(result.body);
+}));
+
+// v1.6.4: level upgrades — a Retailer or DGM requests an upgrade to a
+// higher level. The fee is fixed by the TARGET level (to DGM Tk99, to
+// House Tk199). The money must sit in the user's own balance; the fee
+// is deducted only when an admin/moderator approves. On rejection
+// nothing is deducted. House sees no upgrade option.
+app.post('/api/level-upgrade', auth, ah(async (req, res) => {
+  const role = req.user.role;
+  if (!RESELLER_LEVELS.includes(role)) {
+    return res.status(403).json({ error: 'Staff accounts cannot request a level upgrade' });
+  }
+  const toLevel = req.body.to_level;
+  if (!['dgm', 'house'].includes(toLevel)) {
+    return res.status(400).json({ error: 'Choose a higher level: DGM or HOUSE' });
+  }
+  if (LEVEL_RANK[toLevel] <= LEVEL_RANK[role]) {
+    return res.status(400).json({ error: 'You are already at or above that level' });
+  }
+  const fee = UPGRADE_FEES[toLevel];
+  const dup = await pool.query("SELECT id FROM level_upgrades WHERE user_id = $1 AND status = 'pending'", [req.user.id]);
+  if (dup.rows.length) return res.status(409).json({ error: 'You already have a pending upgrade request' });
+  const bal = await pool.query('SELECT balance FROM users WHERE id = $1', [req.user.id]);
+  if (Number(bal.rows[0].balance) < fee) {
+    return res.status(402).json({ error: 'Not enough balance — you need Tk' + fee + ' in your own balance to upgrade to ' + LEVEL_LABELS[toLevel] });
+  }
+  const r = await pool.query(
+    'INSERT INTO level_upgrades (user_id, from_level, to_level, fee) VALUES ($1,$2,$3,$4) RETURNING id, from_level, to_level, fee, status, created_at',
+    [req.user.id, role, toLevel, fee]
+  );
+  res.json({ ok: true, ...r.rows[0] });
+}));
+
+app.get('/api/level-upgrade', auth, ah(async (req, res) => {
+  const r = await pool.query('SELECT id, from_level, to_level, fee, status, created_at, decided_at FROM level_upgrades WHERE user_id = $1 ORDER BY id DESC', [req.user.id]);
+  res.json(r.rows);
+}));
+
+app.get('/api/admin/level-upgrades', auth, staffOnly, ah(async (req, res) => {
+  const status = req.query.status || 'pending';
+  const r = await pool.query(
+    `SELECT u.id, u.user_id, u.from_level, u.to_level, u.fee, u.status, u.created_at,
+            usr.name AS user_name, usr.phone AS user_phone, usr.role AS user_role
+     FROM level_upgrades u JOIN users usr ON usr.id = u.user_id
+     WHERE u.status = $1 ORDER BY u.id ASC`,
+    [status]
+  );
+  res.json(r.rows);
+}));
+
+app.post('/api/admin/level-upgrades/:id/:action', auth, staffOnly, ah(async (req, res) => {
+  const id = Number(req.params.id);
+  const action = req.params.action;
+  if (!['approve', 'reject'].includes(action)) return res.status(400).json({ error: 'Unknown action' });
+  const result = await withTx(async (client) => {
+    const up = await client.query('SELECT * FROM level_upgrades WHERE id = $1 FOR UPDATE', [id]);
+    if (!up.rows.length) return { status: 404, body: { error: 'Upgrade request not found' } };
+    const row = up.rows[0];
+    if (row.status !== 'pending') return { status: 409, body: { error: 'This upgrade request was already decided' } };
+    if (action === 'reject') {
+      await client.query("UPDATE level_upgrades SET status = 'rejected', decided_at = NOW(), decided_by = $1 WHERE id = $2", [req.user.id, id]);
+      return { status: 200, body: { ok: true, status: 'rejected' } };
+    }
+    // Approve: the user's level must still be the one the request was
+    // made from, and the fee must still be in their own balance.
+    const u = await client.query('SELECT id, name, role, balance FROM users WHERE id = $1 FOR UPDATE', [row.user_id]);
+    if (!u.rows.length) return { status: 404, body: { error: 'User not found' } };
+    if (u.rows[0].role !== row.from_level) {
+      return { status: 409, body: { error: 'The user level has changed since the request — ask them to request again' } };
+    }
+    if (Number(u.rows[0].balance) < Number(row.fee)) {
+      return { status: 402, body: { error: 'Not enough balance — the user needs Tk' + row.fee + ' in their own balance' } };
+    }
+    await deductBalance(client, row.user_id, Number(row.fee));
+    await client.query('UPDATE users SET role = $1 WHERE id = $2', [row.to_level, row.user_id]);
+    await client.query(
+      "INSERT INTO transactions (user_id, type, amount, description) VALUES ($1,'level_upgrade',$2,$3)",
+      [row.user_id, -Number(row.fee), 'Level upgrade ' + LEVEL_LABELS[row.from_level] + ' → ' + LEVEL_LABELS[row.to_level] + ' — Tk' + row.fee]
+    );
+    await creditAdminFee(client, {
+      payerId: row.user_id, amount: Number(row.fee), type: 'level_upgrade_fee',
+      description: 'Level upgrade fee — ' + u.rows[0].name + ' (' + LEVEL_LABELS[row.from_level] + ' → ' + LEVEL_LABELS[row.to_level] + ')',
+    });
+    await client.query("UPDATE level_upgrades SET status = 'approved', decided_at = NOW(), decided_by = $1 WHERE id = $2", [req.user.id, id]);
+    return { status: 200, body: { ok: true, status: 'approved', to_level: row.to_level, fee: Number(row.fee) } };
+  });
+  res.status(result.status).json(result.body);
 }));
 
 // v1.5: an upper level can give balance to a lower level (downline).
@@ -1327,6 +1555,7 @@ app.get('/api/admin/overview', auth, staffOnly, ah(async (req, res) => {
   const pendAcc = await pool.query("SELECT COUNT(*) AS c FROM users WHERE status='pending'");
   const feeSum = await pool.query("SELECT COALESCE(SUM(amount),0) AS s FROM signup_payments WHERE status='approved'");
   const adminBal = await pool.query("SELECT COALESCE(balance,0) AS b FROM users WHERE role='admin' ORDER BY id LIMIT 1");
+  const pendUpg = await pool.query("SELECT COUNT(*) AS c FROM level_upgrades WHERE status='pending'");
   res.json({
     users: Number(users.rows[0].c), total_balance: Number(users.rows[0].total),
     pending_deposits: Number(dep.rows[0].c), pending_orders: Number(ord.rows[0].c),
@@ -1338,6 +1567,7 @@ app.get('/api/admin/overview', auth, staffOnly, ah(async (req, res) => {
     admin_balance: adminBal.rows.length ? Number(adminBal.rows[0].b) : 0,
     pending_accounts: Number(pendAcc.rows[0].c),
     signup_fees_total: Number(feeSum.rows[0].s),
+    pending_upgrades: Number(pendUpg.rows[0].c),
   });
 }));
 
@@ -1815,12 +2045,12 @@ app.get('/api/admin/settings', auth, adminOnly, ah(async (req, res) => {
     payment_number: await getSetting('payment_number'),
     payment_methods: await getSetting('payment_methods'),
     contact_phone: await getContactPhone(),
-    ticker_en: await getSetting('ticker_en') || DEFAULT_TICKER_EN,
-    ticker_bn: await getSetting('ticker_bn') || DEFAULT_TICKER_BN,
-    about_en: await getSetting('about_en') || DEFAULT_ABOUT_EN,
-    about_bn: await getSetting('about_bn') || DEFAULT_ABOUT_BN,
-    notice_en: await getSetting('notice_en') || DEFAULT_NOTICE_EN,
-    notice_bn: await getSetting('notice_bn') || DEFAULT_NOTICE_BN,
+    ticker_en: await getTextSetting('ticker_en', DEFAULT_TICKER_EN),
+    ticker_bn: await getTextSetting('ticker_bn', DEFAULT_TICKER_BN),
+    about_en: await getTextSetting('about_en', DEFAULT_ABOUT_EN),
+    about_bn: await getTextSetting('about_bn', DEFAULT_ABOUT_BN),
+    notice_en: await getTextSetting('notice_en', DEFAULT_NOTICE_EN),
+    notice_bn: await getTextSetting('notice_bn', DEFAULT_NOTICE_BN),
     referral_bonus: await getReferralBonus(),
     daily_commission_percent: await getDailyCommissionRate() * 100,
     instant_bonus_percent: await getInstantBonusRate() * 100,
@@ -1938,4 +2168,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, pool, initDb, calcCommission, calcCommissionBase, calcWithdraw, calcInstantBonus, canCreateDownline, canTransfer, makeReferralCode, dhakaDate, getSetting, setSetting, getLevelFees, getReferralBonus, getDailyCommissionRate, getInstantBonusRate, getMinWithdraw, getWithdrawChargeRate, getContactPhone, OPERATORS, OFFER_TYPES, ADMIN_EMAIL, CONTACT_PHONE, DEFAULT_PAYMENT_NUMBER, MIN_WITHDRAW, SIGNUP_FEE, REFERRAL_BONUS, DAILY_COMMISSION_RATE, INSTANT_BONUS_RATE, WITHDRAW_CHARGE_RATE, SERVICE_TYPES, DEFAULT_NOTICE_EN, DEFAULT_TICKER_EN, DEFAULT_TICKER_BN, DEFAULT_ABOUT_EN, DEFAULT_ABOUT_BN, MAX_BILL_PHOTO_BYTES, MAX_IMAGE_BYTES, RESELLER_LEVELS, LEVEL_RANK, LEVEL_FEES, LEVEL_LABELS };
+module.exports = { app, pool, initDb, calcCommission, calcCommissionBase, calcWithdraw, calcInstantBonus, canCreateDownline, canTransfer, makeReferralCode, dhakaDate, getSetting, setSetting, getTextSetting, getLevelFees, getReferralBonus, getDailyCommissionRate, getInstantBonusRate, getMinWithdraw, getWithdrawChargeRate, getContactPhone, downlineCharge, UPGRADE_FEES, DOWNLINE_DISCOUNT, OPERATORS, OFFER_TYPES, ADMIN_EMAIL, CONTACT_PHONE, DEFAULT_PAYMENT_NUMBER, MIN_WITHDRAW, SIGNUP_FEE, REFERRAL_BONUS, DAILY_COMMISSION_RATE, INSTANT_BONUS_RATE, WITHDRAW_CHARGE_RATE, SERVICE_TYPES, DEFAULT_NOTICE_EN, DEFAULT_NOTICE_BN, DEFAULT_TICKER_EN, DEFAULT_TICKER_BN, DEFAULT_ABOUT_EN, DEFAULT_ABOUT_BN, OLD_ABOUT_EN, OLD_ABOUT_BN, MAX_BILL_PHOTO_BYTES, MAX_IMAGE_BYTES, RESELLER_LEVELS, LEVEL_RANK, LEVEL_FEES, LEVEL_LABELS };
