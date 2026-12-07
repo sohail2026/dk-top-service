@@ -1,4 +1,4 @@
-// Digital Recharge — tests (v1.6.2)
+// Digital Recharge — tests (v1.6.3)
 // Pure-logic tests always run. Integration tests run only when
 // DATABASE_URL is set (they use a dedicated test database and a
 // TEST admin PIN from the environment — never the real admin PIN).
@@ -207,7 +207,7 @@ async function integration() {
   });
   await icheck('v1.6: public rules are OUR rules + level fees; no reseller commission, no flat signup fee', async () => {
     const r = await call(null, '/api/public');
-    assert.strictEqual(r.body.version, '1.6.2');
+    assert.strictEqual(r.body.version, '1.6.3');
     assert.strictEqual(r.body.rules.daily_commission, '1%');
     assert.strictEqual(r.body.rules.referral_bonus, 20);
     assert.strictEqual(r.body.rules.referral_bonus_to, 'referrer');
@@ -673,7 +673,7 @@ async function integration() {
     assert.strictEqual(r.status, 200);
     assert.ok(r.contentType.includes('javascript'), r.contentType);
     const js = r.buf.toString();
-    assert.ok(js.includes('digital-recharge-v1.6.2'), 'versioned cache name missing');
+    assert.ok(js.includes('digital-recharge-v1.6.3'), 'versioned cache name missing');
     assert.ok(js.includes("startsWith('/api/')"), 'API bypass missing');
     assert.ok(js.includes("'/index.html'"), 'offline shell fallback missing');
   });
@@ -818,7 +818,7 @@ async function integration() {
     const about = js.slice(js.indexOf('function openAbout'), js.indexOf('function showForgotPin'));
     assert.ok(about.includes("t('rulesTitle')"), 'About page missing How-it-works heading');
     assert.ok(about.includes('PUB.notice'), 'About page missing the admin-editable notice');
-    assert.ok(about.includes('version 1.6.2'), 'About page version not bumped to 1.6.2');
+    assert.ok(about.includes('version 1.6.3'), 'About page version not bumped to 1.6.3');
   });
 
   // ---- v1.4.2 green 3D colour theme (user-approved preview) ----
@@ -1094,9 +1094,9 @@ async function integration() {
     assert.ok(css.includes('.btrack .imgbanner{flex:0 0 100%'), 'each slide must be exactly one viewport wide');
     assert.ok(bg.includes("d.classList.toggle('on', j === BANNER_IDX)"), 'active dot must match the shown slide');
   });
-  await icheck('v1.6: About page shows version 1.6.2; sw cache is digital-recharge-v1.6.2; admin panel has big-capital levels + A-to-Z settings, no reseller commission UI', async () => {
+  await icheck('v1.6: About page shows version 1.6.3; sw cache is digital-recharge-v1.6.3; admin panel has big-capital levels + A-to-Z settings, no reseller commission UI', async () => {
     const js = (await callRaw(null, '/app.js')).buf.toString();
-    assert.ok(js.includes('version 1.6.2'), 'About version not bumped to 1.6.2');
+    assert.ok(js.includes('version 1.6.3'), 'About version not bumped to 1.6.3');
     assert.ok(js.includes('function openDownline'), 'openDownline missing');
     assert.ok(js.includes('function doCreateDownline'), 'doCreateDownline missing');
     assert.ok(js.includes('function giveBalance'), 'giveBalance missing');
@@ -1112,7 +1112,48 @@ async function integration() {
     assert.ok(!js.includes('rate_retailer'), 'commission rate fields still present');
     assert.ok(!js.includes('commission_rates'), 'commission_rates still sent to settings');
     const sw = (await callRaw(null, '/sw.js')).buf.toString();
-    assert.ok(sw.includes('digital-recharge-v1.6.2'), 'sw cache not bumped to 1.6.2');
+    assert.ok(sw.includes('digital-recharge-v1.6.3'), 'sw cache not bumped to 1.6.3');
+  });
+  await icheck('v1.6.3: Campaign / About / Helpline are full screens (appbar + Back) like the demo — real rules, real referral code, no hardcoded demo code; Helpline opens before the API call', async () => {
+    const js = (await callRaw(null, '/app.js')).buf.toString();
+    const home = (await callRaw(null, '/')).buf.toString();
+    assert.ok(home.includes('id="screenView"'), 'screenView section missing from home HTML');
+    assert.ok(home.includes('id="screenTitle"') && home.includes('id="screenBody"'), 'screen title/body missing');
+    assert.ok(home.includes('closeScreen()'), 'Back button missing from screen appbar');
+    assert.ok(js.includes('function showScreen'), 'showScreen missing');
+    assert.ok(js.includes('function closeScreen'), 'closeScreen missing');
+    assert.ok(js.includes('function rerenderScreen'), 'rerenderScreen missing (EN/BN toggle must re-render the open screen)');
+    assert.ok(js.includes('rerenderScreen()'), 'toggleLang must re-render the open screen');
+    // Campaign: full screen, real referral code, no offers list inside, no hardcoded demo code
+    const camp = js.slice(js.indexOf('function openCampaign'), js.indexOf('function openAbout'));
+    assert.ok(camp.includes('showScreen('), 'Campaign must open as a full screen');
+    assert.ok(!camp.includes('showModal('), 'Campaign must not use a modal');
+    assert.ok(camp.includes("api('/api/referral')"), 'Campaign must fetch the real per-user referral code');
+    assert.ok(camp.includes('copyReferralLink'), 'Campaign copy-referral-link button missing');
+    assert.ok(camp.includes('সব অফার দেখুন'), 'Campaign See-all-offers button missing');
+    assert.ok(!camp.includes('Current offers'), 'Campaign must not embed the full offers list');
+    assert.ok(!js.includes('DK2026'), 'hardcoded demo referral code must never appear');
+    // About: full screen, greeting + 24h line, version 1.6.3, server text kept
+    const about = js.slice(js.indexOf('function openAbout'), js.indexOf('function showForgotPin'));
+    assert.ok(about.includes('showScreen('), 'About must open as a full screen');
+    assert.ok(!about.includes('showModal('), 'About must not use a modal');
+    assert.ok(about.includes('আসসালামু আলাইকুম'), 'About greeting intro missing');
+    assert.ok(about.includes('২৪ ঘণ্টা'), 'About 24-hours-service line missing');
+    assert.ok(about.includes('version 1.6.3'), 'About version not bumped to 1.6.3');
+    assert.ok(about.includes('PUB.about'), 'About text must still come from the server');
+    assert.ok(about.includes('PUB.notice'), 'How-it-works notice must still come from the server');
+    assert.ok(about.includes("t('rulesTitle')"), 'About missing How-it-works heading');
+    assert.ok(about.includes('01833990497'), 'About payment number missing');
+    assert.ok(about.includes('amilih933@gmail.com'), 'About email missing');
+    // Helpline: full screen, opens before the API call, welcome + date label, login gate kept
+    const hl = js.slice(js.indexOf('function openHelpline'), js.indexOf('function sendHelpline'));
+    assert.ok(hl.includes('showScreen('), 'Helpline must open as a full screen');
+    assert.ok(!hl.includes('showModal('), 'Helpline must not use a modal');
+    assert.ok(hl.indexOf('showScreen(') < hl.indexOf("api('/api/helpline')"), 'Helpline must open the screen BEFORE the API call (instant open)');
+    assert.ok(hl.includes('আসসালামু আলাইকুম'), 'Helpline welcome message missing');
+    assert.ok(hl.includes('আজ'), 'Helpline date label missing');
+    assert.ok(hl.includes('চ্যাট করতে লগইন করুন'), 'Helpline login gate missing');
+    assert.ok(hl.includes('WhatsApp'), 'Helpline WhatsApp contact missing');
   });
 
   // ---- v1.6 home banners ----

@@ -121,3 +121,8 @@ footer h3{color:#fff}
 .profilecard{display:flex;gap:12px;align-items:center;padding:12px;background:#f0fdf4;border-radius:14px;margin:10px 0}
 .profilecard img{width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid #047857;background:#fff}
 .paybadge{display:inline-flex;align-items:center;justify-content:center;min-width:64px;height:30px;padding:0 10px;border-radius:8px;color:#fff;font-weight:800;font-size:13px}
+/* ---- v1.6.3: full screens (Campaign / About / Helpline) ---- */
+#screenView{padding-top:6px}
+.screenbar{display:flex;align-items:center;gap:12px;padding:10px 0 4px}
+.screenbar h2{margin:0;font-size:22px}
+.chatdate{text-align:center;color:#5b7a68;font-size:12px;margin:6px 0 10px}

@@ -97,6 +97,16 @@
     <div class="card" id="adminBody"></div>
   </section>
 
+  <!-- v1.6.3: full screens (Campaign / About / Helpline) — appbar + Back,
+       content rendered by showScreen() in app.js; the bottom nav stays. -->
+  <section id="screenView" class="hidden">
+    <div class="screenbar">
+      <button class="ghost small" onclick="closeScreen()">← <span data-i18n="back">Back</span></button>
+      <h2 id="screenTitle"></h2>
+    </div>
+    <div id="screenBody"></div>
+  </section>
+
 </main>
 
 <footer>

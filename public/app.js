@@ -21,7 +21,7 @@ const I18N = {
     banner2Title: 'Refer & earn ৳20',
     banner2Sub: 'Share your referral link — when your friend registers and is approved, you get ৳20.',
     navHome: 'Home', navHistory: 'History', navHelpline: 'Helpline', navProfile: 'Profile',
-    viewBalance: 'View Balance', forgotPin: 'Forgot PIN?', helpline: 'Helpline',
+    viewBalance: 'View Balance', forgotPin: 'Forgot PIN?', helpline: 'Helpline', back: 'Back',
   },
   bn: {
     tagline: 'টেলিকম রিচার্জ ও অফার', login: 'লগইন', register: 'রেজিস্টার', logout: 'লগ আউট',
@@ -44,7 +44,7 @@ const I18N = {
     banner2Title: 'রেফার করুন, ৳২০ পান',
     banner2Sub: 'রেফারেল লিংক শেয়ার করুন — বন্ধু একাউন্ট খুলে approve হলে আপনিই পাবেন ৳২০।',
     navHome: 'হোম', navHistory: 'হিস্টোরি', navHelpline: 'হেল্পলাইন', navProfile: 'প্রোফাইল',
-    viewBalance: 'ব্যালেন্স দেখুন', forgotPin: 'PIN ভুলে গেছেন?', helpline: 'হেল্পলাইন',
+    viewBalance: 'ব্যালেন্স দেখুন', forgotPin: 'PIN ভুলে গেছেন?', helpline: 'হেল্পলাইন', back: 'ফিরে যান',
   },
 };
 let LANG = localStorage.getItem('dkt_lang') || 'en';
@@ -159,37 +159,89 @@ function tileReferral() { if (!ME) { openAuth('register'); return; } openReferra
 function setBottomNav(active) {
   ['bnHome', 'bnHistory', 'bnHelpline', 'bnProfile'].forEach((id) => document.getElementById(id).classList.toggle('on', id === active));
 }
-function navHome() { setBottomNav('bnHome'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+function navHome() { if (SCREEN) { closeScreen(); return; } setBottomNav('bnHome'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 function openHistory() {
+  if (SCREEN) closeScreen();
   setBottomNav('bnHistory');
   if (!ME) { openAuth('register'); return; }
   scrollToId('wallet'); loadWallet();
 }
-// v1.6: Helpline is a real in-app chat — messages are saved and the
-// admin replies from the Admin Panel. Contact info stays below the chat.
+// v1.6.3: full screens — Campaign / About / Helpline open as full screens
+// (appbar + Back) instead of pop-up modals, like the demo. The home,
+// wallet and admin sections hide while a screen is open; the bottom nav
+// stays visible. The EN/BN toggle re-renders the open screen via
+// rerenderScreen(), so the toggle actually translates these screens.
+let SCREEN = null; // 'campaign' | 'about' | 'helpline' | null
+let HL_MSGS = null; // cached helpline messages (shown instantly on re-open)
+function showScreen(name, title, html) {
+  SCREEN = name;
+  closeModal();
+  document.getElementById('home').classList.add('hidden');
+  document.getElementById('wallet').classList.add('hidden');
+  document.getElementById('admin').classList.add('hidden');
+  document.getElementById('screenTitle').textContent = title;
+  document.getElementById('screenBody').innerHTML = html;
+  document.getElementById('screenView').classList.remove('hidden');
+  window.scrollTo({ top: 0 });
+}
+function closeScreen() {
+  SCREEN = null;
+  document.getElementById('screenView').classList.add('hidden');
+  document.getElementById('home').classList.remove('hidden');
+  if (ME) document.getElementById('wallet').classList.remove('hidden');
+  if (ME && (ME.role === 'admin' || ME.role === 'moderator')) document.getElementById('admin').classList.remove('hidden');
+  setBottomNav('bnHome');
+  window.scrollTo({ top: 0 });
+}
+function rerenderScreen() {
+  if (SCREEN === 'campaign') openCampaign();
+  else if (SCREEN === 'about') openAbout();
+  else if (SCREEN === 'helpline') openHelpline();
+}
+// v1.6.3: full screen (appbar + Back) like the demo. The screen opens
+// IMMEDIATELY and the messages load in the background — the old modal
+// waited for the /api/helpline call before opening anything, so on a
+// slow/cold server the Helpline button felt dead for seconds. Adds the
+// demo's welcome message (when the chat is empty) and an "আজ" date label.
+// The login gate, real server-saved chat, timestamps and the Admin Panel
+// Helpline view are unchanged.
 async function openHelpline() {
   setBottomNav('bnHelpline');
   const phone = PUB?.contact_phone || '01833990407';
   if (!ME) {
-    showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${t('helpline')}</h3></div>
+    showScreen('helpline', t('helpline'), `
     <p class="muted">${LANG === 'bn' ? 'চ্যাট করতে লগইন করুন, অথবা সরাসরি যোগাযোগ করুন:' : 'Log in to chat, or contact us directly:'}</p>
     <p><b>${LANG === 'bn' ? 'ফোন:' : 'Phone:'}</b> <a href="tel:${esc(phone)}">${esc(phone)}</a></p>
     <p><b>WhatsApp:</b> <a href="https://wa.me/880${esc(phone.slice(1))}" target="_blank" rel="noopener">${esc(phone)}</a></p>
     <p><b>Email:</b> <a href="mailto:amilih933@gmail.com">amilih933@gmail.com</a></p>
-    <div class="row"><a class="btn" href="tel:${esc(phone)}">${LANG === 'bn' ? 'কল করুন' : 'Call now'}</a><button class="ghost" onclick="closeModal();openAuth('login')">${t('login')}</button></div>`);
+    <div class="row"><a class="btn" href="tel:${esc(phone)}">${LANG === 'bn' ? 'কল করুন' : 'Call now'}</a><button class="ghost" onclick="closeScreen();openAuth('login')">${t('login')}</button></div>`);
     return;
   }
-  let msgs = [];
-  try { msgs = await api('/api/helpline'); } catch (e) { console.error(e); }
-  showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${t('helpline')}</h3></div>
-    <div class="chatlog" id="chatLog">${msgs.length ? msgs.map((m) => `<div class="chatmsg ${m.sender === 'user' ? 'me' : 'them'}">${esc(m.message)}<br><span style="font-size:11px;opacity:.7">${dt(m.created_at)}</span></div>`).join('') : `<p class="muted">${LANG === 'bn' ? 'অ্যাডমিনকে মেসেজ লিখুন — উত্তর এখানেই আসবে।' : 'Write a message to the admin — the reply comes here.'}</p>`}</div>
+  // Open instantly (cached messages, or a loading line), then refresh.
+  showScreen('helpline', t('helpline'), helplineChatHTML(HL_MSGS || [], !HL_MSGS));
+  try {
+    const msgs = await api('/api/helpline');
+    HL_MSGS = msgs;
+    if (SCREEN !== 'helpline') return;
+    const log = document.getElementById('chatLog');
+    if (log) { log.innerHTML = helplineChatInner(msgs); log.scrollTop = log.scrollHeight; }
+  } catch (e) { console.error(e); }
+}
+function helplineChatInner(msgs) {
+  const dateLabel = `<div class="chatdate">${LANG === 'bn' ? 'আজ' : 'Today'}</div>`;
+  if (!msgs.length) {
+    return dateLabel + `<div class="chatmsg them">${LANG === 'bn' ? 'আসসালামু আলাইকুম! আমি Digital Recharge Support। আপনার সমস্যাটি লিখুন — অ্যাডমিন ২৪ ঘণ্টার মধ্যে উত্তর দেবেন।' : 'Assalamu alaikum! This is Digital Recharge Support. Tell us your problem — the admin will reply within 24 hours.'}</div><p class="muted">${LANG === 'bn' ? 'অ্যাডমিনকে মেসেজ লিখুন — উত্তর এখানেই আসবে।' : 'Write a message to the admin — the reply comes here.'}</p>`;
+  }
+  return dateLabel + msgs.map((m) => `<div class="chatmsg ${m.sender === 'user' ? 'me' : 'them'}">${esc(m.message)}<br><span style="font-size:11px;opacity:.7">${dt(m.created_at)}</span></div>`).join('');
+}
+function helplineChatHTML(msgs, loading) {
+  const phone = PUB?.contact_phone || '01833990407';
+  return `<div class="chatlog" id="chatLog">${loading ? `<p class="muted">${LANG === 'bn' ? 'মেসেজ লোড হচ্ছে…' : 'Loading messages…'}</p>` : helplineChatInner(msgs)}</div>
     <form onsubmit="sendHelpline(event)">
       <input name="message" required maxlength="2000" placeholder="${LANG === 'bn' ? 'মেসেজ লিখুন...' : 'Write a message...'}">
-      <div class="row" style="margin-top:8px"><button type="submit">${LANG === 'bn' ? 'পাঠান' : 'Send'}</button><button type="button" class="ghost" onclick="closeModal()">Close</button></div>
+      <div class="row" style="margin-top:8px"><button type="submit">${LANG === 'bn' ? 'পাঠান' : 'Send'}</button></div>
       <p class="muted" id="hlErr"></p></form>
-    <p class="muted">${LANG === 'bn' ? 'ফোন:' : 'Phone:'} <a href="tel:${esc(phone)}">${esc(phone)}</a> · <a href="mailto:amilih933@gmail.com">amilih933@gmail.com</a></p>`);
-  const log = document.getElementById('chatLog');
-  if (log) log.scrollTop = log.scrollHeight;
+    <p class="muted">${LANG === 'bn' ? 'ফোন:' : 'Phone:'} <a href="tel:${esc(phone)}">${esc(phone)}</a> · <a href="mailto:amilih933@gmail.com">amilih933@gmail.com</a></p>`;
 }
 async function sendHelpline(e) {
   e.preventDefault();
@@ -197,6 +249,7 @@ async function sendHelpline(e) {
   setBusy(e.target, true);
   try {
     await api('/api/helpline', { method: 'POST', body: JSON.stringify({ message: f.get('message') }) });
+    HL_MSGS = null; // refetch so the new message shows
     openHelpline();
   } catch (err) { setBusy(e.target, false); showFormErr('hlErr', err); }
 }
@@ -287,40 +340,72 @@ async function doPinReset(e) {
 }
 // v1.4: Campaign — current offers + our ongoing commission campaigns.
 // v1.6: the numbers come from the server rules (admin-editable).
-function openCampaign() {
-  const list = OFFERS || [];
+// v1.6.3: full screen (appbar + Back) like the demo, Bengali-first with
+// a working EN/BN toggle. The Refer card shows the user's REAL referral
+// code from /api/referral (never a hardcoded demo code) with a
+// Copy button. The full 168-offer list stays in Special Offers —
+// Campaign only links to it with "সব অফার দেখুন".
+async function openCampaign() {
+  setBottomNav('');
   const r = PUB?.rules || {};
   const daily = r.daily_commission || '1%';
   const inst = (r.instant_bonus || '1% on every approved deposit').replace(' on every approved deposit', '');
   const ref = r.referral_bonus ?? 20;
-  showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${t('tileCampaign')}</h3></div>
-    <p class="muted">${LANG === 'bn' ? 'চলমান ক্যাম্পেইন ও অফার:' : 'Ongoing campaigns and offers:'}</p>
-    <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'দৈনিক ' + daily + ' কমিশন' : 'Daily ' + daily + ' commission'}</h3><p>${LANG === 'bn' ? 'ব্যালেন্সে প্রতিদিন ' + daily + ' কমিশন — ৳১০০০ থাকলে দিনে ৳১০, মাসে ৳৩০০। রেফারেল বোনাসের টাকায় দৈনিক কমিশন হয় না।' : 'Earn ' + daily + ' every day on your wallet balance — Tk1000 earns Tk10/day, Tk300/month. Referral bonus money earns no daily commission.'}</p></div>
-    <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'জমায় সাথে সাথে ' + inst + ' বোনাস' : 'Instant ' + inst + ' deposit bonus'}</h3><p>${LANG === 'bn' ? 'প্রতিটি জমা approve হলে সাথে সাথে ' + inst + ' বোনাস পাবেন।' : 'You get an instant ' + inst + ' bonus on every approved deposit.'}</p></div>
-    <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'রেফার করুন, ৳' + ref + ' পান' : 'Refer & earn ৳' + ref}</h3><p>${LANG === 'bn' ? 'আপনার রেফারেল লিংক দিয়ে কেউ একাউন্ট খুলে approve হলে আপনিই পাবেন ৳' + ref + '।' : 'If someone registers via your referral link and gets approved, you get ৳' + ref + '.'}</p></div>
-    <h3 style="margin-top:14px">${LANG === 'bn' ? 'চলমান অফার' : 'Current offers'} (${list.length})</h3>
-    ${list.length ? list.map((o) => `<div class="oprow" style="margin:6px 0">${opLogo(o.operator)}<span><b>${esc(LANG === 'bn' && o.title_bn ? o.title_bn : o.title)}</b> — ${tk(o.price)}</span></div>`).join('') : `<p class="muted">—</p>`}
-    <div class="row" style="margin-top:12px"><button onclick="closeModal();openSpecialOffers()">${LANG === 'bn' ? 'সব অফার দেখুন' : 'See all offers'}</button><button class="ghost" onclick="closeModal()">Close</button></div>`);
+  showScreen('campaign', t('tileCampaign'), `
+    <p class="muted">${LANG === 'bn' ? 'চলমান ক্যাম্পেইন:' : 'Ongoing campaigns:'}</p>
+    <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'রেফার করুন, ৳' + ref + ' পান' : 'Refer & earn ৳' + ref}</h3><p>${LANG === 'bn' ? 'আপনার রেফারেল লিংক দিয়ে কেউ একাউন্ট খুলে approve হলে আপনিই পাবেন ৳' + ref + '।' : 'If someone registers via your referral link and gets approved, you get ৳' + ref + '.'}</p><div id="refCodeBox">${ME ? `<p class="muted">${LANG === 'bn' ? 'তোমার রেফারেল কোড লোড হচ্ছে…' : 'Loading your referral code…'}</p>` : `<p class="muted">${LANG === 'bn' ? 'লগইন করলে তোমার রেফারেল লিংক দেখাবে।' : 'Log in to see your referral link.'}</p><button class="ghost" onclick="closeScreen();openAuth('login')">${t('login')}</button>`}</div></div>
+    <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'দৈনিক ' + daily + ' কমিশন' : 'Daily ' + daily + ' commission'}</h3><p>${LANG === 'bn' ? 'ব্যালেন্সে প্রতিদিন ' + daily + ' কমিশন — ৳১০০০ থাকলে দিনে ৳১০, মাসে ৳৩০০। প্রতিটি জমায় সাথে সাথে ' + inst + ' বোনাস। রেফারেল বোনাসের টাকায় দৈনিক কমিশন হয় না।' : 'Earn ' + daily + ' every day on your wallet balance — Tk1000 earns Tk10/day, Tk300/month. Plus an instant ' + inst + ' bonus on every approved deposit. Referral bonus money earns no daily commission.'}</p></div>
+    <div class="row" style="margin-top:12px"><button onclick="closeScreen();openSpecialOffers()">${LANG === 'bn' ? 'সব অফার দেখুন' : 'See all offers'}</button></div>`);
+  if (!ME) return;
+  try {
+    const j = await api('/api/referral');
+    if (SCREEN !== 'campaign') return;
+    const box = document.getElementById('refCodeBox');
+    if (!box) return;
+    const link = location.origin + '/?ref=' + j.referral_code;
+    box.innerHTML = `<p>${LANG === 'bn' ? 'তোমার রেফারেল কোড:' : 'Your referral code:'} <b>${esc(j.referral_code)}</b></p><p class="muted" style="word-break:break-all">${esc(link)}</p><button class="ghost" id="copyRefBtn" onclick="copyReferralLink('${esc(j.referral_code)}',this)">${LANG === 'bn' ? 'রেফার লিংক কপি করুন' : 'Copy referral link'}</button>`;
+  } catch (e) { console.error(e); }
+}
+function copyReferralLink(code, btn) {
+  const link = location.origin + '/?ref=' + code;
+  const done = () => { if (btn) btn.textContent = LANG === 'bn' ? 'কপি হয়েছে ✓' : 'Copied ✓'; };
+  if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(link).then(done).catch(() => fallbackCopy(link, done)); }
+  else fallbackCopy(link, done);
+}
+function fallbackCopy(text, done) {
+  const ta = document.createElement('textarea');
+  ta.value = text; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch (_) {}
+  document.body.removeChild(ta); done();
 }
 // v1.4: App About — name, version, contact, payment info.
 // v1.4.1: the admin-editable "How it works" notice lives here now
 // (it used to be a section on the home page).
 // v1.6: version 1.6.2; the About text, contact and payment numbers come
 // from the server (admin-editable in Settings).
+// v1.6.3: full screen (appbar + Back) like the demo, Bengali-first with
+// a working EN/BN toggle; version 1.6.3. Adds the demo's Bengali
+// greeting intro and a "24 hours service" line. The About text and the
+// How-it-works notice still come from the server (admin-editable) —
+// they are never replaced by hardcoded text. Tiered level fees
+// (RETAILER ৳199 / DGM ৳249 / HOUSE ৳299) live in that server notice,
+// never a flat ৳299.
 function openAbout() {
+  setBottomNav('');
   const notice = PUB?.notice ? (LANG === 'bn' ? PUB.notice.bn : PUB.notice.en) : '';
   const about = PUB?.about ? (LANG === 'bn' ? PUB.about.bn : PUB.about.en) : (LANG === 'bn' ? 'মোবাইল রিচার্জ, ইন্টারনেট প্যাক, ড্রাইভ অফার ও বিল পেমেন্ট — সব এক জায়গায়।' : 'Mobile recharge, internet packs, drive offers and bill payment — all in one place.');
   const phone = PUB?.contact_phone || '01833990407';
   const pay = PUB?.payment_number || '01833990497';
-  showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>Digital Recharge</h3></div>
-    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৬.২' : 'Telecom Recharge & Offers — version 1.6.2'}</p>
+  showScreen('about', t('tileAbout'), `
+    <p>${LANG === 'bn' ? 'আসসালামু আলাইকুম! Digital Recharge-এ স্বাগতম।' : 'Assalamu alaikum! Welcome to Digital Recharge.'}</p>
+    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৬.৩' : 'Telecom Recharge & Offers — version 1.6.3'}</p>
     <p>${esc(about)}</p>
     <h3 style="margin-top:14px">${t('rulesTitle')}</h3>
     <div class="notice">${notice ? esc(notice).replace(/\n/g, '<br>') : (LANG === 'bn' ? 'নোটিশ এখনো দেওয়া হয়নি।' : 'No notice yet.')}</div>
     <p><b>${LANG === 'bn' ? 'যোগাযোগ:' : 'Contact:'}</b> <a href="tel:${esc(phone)}">${esc(phone)}</a> · <a href="mailto:amilih933@gmail.com">amilih933@gmail.com</a></p>
     <p><b>${LANG === 'bn' ? 'পেমেন্ট (bKash/Nagad):' : 'Payment (bKash/Nagad):'}</b> ${esc(pay)}</p>
-    <p class="muted">${LANG === 'bn' ? 'ওয়েব অ্যাপ — Play Store-এ নেই। Chrome থেকে Install App চাপলে ফোনে অ্যাপের মতো বসে যাবে।' : 'Web app only — not on the Play Store. Tap Install App in Chrome to add it to your phone like an app.'}</p>
-    <div class="row"><button class="ghost" onclick="closeModal()">Close</button></div>`);
+    <p class="muted">${LANG === 'bn' ? 'সেবা চালু থাকে প্রতিদিন ২৪ ঘণ্টা।' : 'Service available 24 hours, every day.'}</p>
+    <p class="muted">${LANG === 'bn' ? 'ওয়েব অ্যাপ — Play Store-এ নেই। Chrome থেকে Install App চাপলে ফোনে অ্যাপের মতো বসে যাবে।' : 'Web app only — not on the Play Store. Tap Install App in Chrome to add it to your phone like an app.'}</p>`);
 }
 // v1.4: Forgot PIN — no OTP reset flow; the admin resets it.
 function showForgotPin() {
@@ -332,7 +417,7 @@ function showForgotPin() {
 }
 const tk = (n) => '৳' + Number(n).toLocaleString('en-US');
 const dt = (s) => s ? new Date(s).toLocaleString(LANG === 'bn' ? 'bn-BD' : 'en-GB') : '';
-function toggleLang() { LANG = LANG === 'en' ? 'bn' : 'en'; localStorage.setItem('dkt_lang', LANG); applyLang(); renderAll(); }
+function toggleLang() { LANG = LANG === 'en' ? 'bn' : 'en'; localStorage.setItem('dkt_lang', LANG); applyLang(); renderAll(); rerenderScreen(); }
 function applyLang() {
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.getElementById('langBtn').textContent = LANG === 'en' ? 'বাংলা' : 'English';
