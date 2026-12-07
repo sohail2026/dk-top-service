@@ -1,20 +1,12 @@
 // Digital Recharge — frontend (EN/BN toggle, wallet, orders, admin panel)
 const I18N = {
   en: {
-    tagline: 'Telecom Recharge & Offers', navOperators: 'Operators', navServices: 'Services',
-    navOffers: 'Offers', navContact: 'Contact', login: 'Log in', register: 'Register', logout: 'Log out',
-    heroTitle: 'Premium Telecom Solutions for Modern Bangladesh',
-    heroSub: 'All mobile operator services, recharge, internet and telecom solutions in one platform. Premium service at your fingertips.',
-    explore: 'Explore Services', contactUs: 'Contact Us',
-    operatorsTitle: 'Digital Recharge Telecom Operators', operatorsSub: 'All operators are active.',
-    servicesTitle: 'Our Services', servicesSub: 'Our services to simplify your communication and digital life.',
-    offersTitle: 'Internet, SMS & Minute Offers',
-    offersSub: 'Attractive internet, SMS and minute offers. Prices change daily — the admin updates them from the panel.',
+    tagline: 'Telecom Recharge & Offers', login: 'Log in', register: 'Register', logout: 'Log out',
+    rulesTitle: 'How it works',
     walletTitle: 'My Wallet', balance: 'Balance', addMoney: 'Add Money', withdraw: 'Withdraw',
     referral: 'Referral', myOrders: 'My Orders', myDeposits: 'My Deposits', myWithdrawals: 'My Withdrawals',
     transactions: 'Transactions', adminTitle: 'Admin Panel', refresh: 'Refresh',
     tabPending: 'Pending', tabOffers: 'Offers', tabCommissions: 'Commissions', tabUsers: 'Users', tabSettings: 'Settings',
-    rulesTitle: 'How it works', contactTitle: 'Contact Us', phone: 'Phone:', address: 'Address:', hours: 'Working Hours:',
     footerNote: 'Web app only — not on the Play Store. Recharge, internet and bill payment in one place.',
     installApp: 'Install App',
     installTitle: 'Install Digital Recharge on your phone',
@@ -32,20 +24,12 @@ const I18N = {
     viewBalance: 'View Balance', forgotPin: 'Forgot PIN?', helpline: 'Helpline',
   },
   bn: {
-    tagline: 'টেলিকম রিচার্জ ও অফার', navOperators: 'অপারেটর', navServices: 'সার্ভিস',
-    navOffers: 'অফার', navContact: 'যোগাযোগ', login: 'লগইন', register: 'রেজিস্টার', logout: 'লগ আউট',
-    heroTitle: 'আধুনিক বাংলাদেশের জন্য প্রিমিয়াম টেলিকম সলিউশন',
-    heroSub: 'সব মোবাইল অপারেটরের সার্ভিস, রিচার্জ, ইন্টারনেট ও টেলিকম সলিউশন এক প্ল্যাটফর্মে।',
-    explore: 'সার্ভিস দেখুন', contactUs: 'যোগাযোগ করুন',
-    operatorsTitle: 'ডিজিটাল রিচার্জ টেলিকম অপারেটর', operatorsSub: 'সব অপারেটর চালু আছে।',
-    servicesTitle: 'আমাদের সার্ভিস', servicesSub: 'আপনার যোগাযোগ ও ডিজিটাল জীবন সহজ করতে আমাদের সার্ভিস।',
-    offersTitle: 'ইন্টারনেট, SMS ও মিনিট অফার',
-    offersSub: 'আকর্ষণীয় ইন্টারনেট, SMS ও মিনিট অফার। দাম প্রতিদিন বদলাতে পারে — অ্যাডমিন প্যানেল থেকে আপডেট করেন।',
+    tagline: 'টেলিকম রিচার্জ ও অফার', login: 'লগইন', register: 'রেজিস্টার', logout: 'লগ আউট',
+    rulesTitle: 'কীভাবে কাজ করে',
     walletTitle: 'আমার ওয়ালেট', balance: 'ব্যালেন্স', addMoney: 'টাকা যোগ করুন', withdraw: 'টাকা তুলুন',
     referral: 'রেফারেল', myOrders: 'আমার অর্ডার', myDeposits: 'আমার জমা', myWithdrawals: 'আমার তোলা',
     transactions: 'লেনদেন', adminTitle: 'অ্যাডমিন প্যানেল', refresh: 'রিফ্রেশ',
     tabPending: 'যাচাই বাকি', tabOffers: 'অফার', tabCommissions: 'কমিশন', tabUsers: 'ইউজার', tabSettings: 'সেটিংস',
-    rulesTitle: 'কীভাবে কাজ করে', contactTitle: 'যোগাযোগ', phone: 'ফোন:', address: 'ঠিকানা:', hours: 'কাজের সময়:',
     footerNote: 'শুধু ওয়েব অ্যাপ — Play Store-এ নেই। রিচার্জ, ইন্টারনেট ও বিল পেমেন্ট এক জায়গায়।',
     installApp: 'অ্যাপ ইনস্টল করুন',
     installTitle: 'ফোনে Digital Recharge অ্যাপ ইনস্টল করুন',
@@ -153,13 +137,18 @@ function openCampaign() {
     <div class="card" style="margin-bottom:10px"><h3>${LANG === 'bn' ? 'রেফার করুন, ৳২০ পান' : 'Refer & earn ৳20'}</h3><p>${LANG === 'bn' ? 'আপনার রেফারেল লিংক দিয়ে কেউ একাউন্ট খুলে approve হলে আপনিই পাবেন ৳২০।' : 'If someone registers via your referral link and gets approved, you get ৳20.'}</p></div>
     <h3 style="margin-top:14px">${LANG === 'bn' ? 'চলমান অফার' : 'Current offers'} (${list.length})</h3>
     ${list.length ? list.map((o) => `<div class="oprow" style="margin:6px 0">${opLogo(o.operator)}<span><b>${esc(LANG === 'bn' && o.title_bn ? o.title_bn : o.title)}</b> — ${tk(o.price)}</span></div>`).join('') : `<p class="muted">—</p>`}
-    <div class="row" style="margin-top:12px"><button onclick="closeModal();scrollToId('offers')">${LANG === 'bn' ? 'সব অফার দেখুন' : 'See all offers'}</button><button class="ghost" onclick="closeModal()">Close</button></div>`);
+    <div class="row" style="margin-top:12px"><button onclick="closeModal();openSpecialOffers()">${LANG === 'bn' ? 'সব অফার দেখুন' : 'See all offers'}</button><button class="ghost" onclick="closeModal()">Close</button></div>`);
 }
 // v1.4: App About — name, version, contact, payment info.
+// v1.4.1: the admin-editable "How it works" notice lives here now
+// (it used to be a section on the home page).
 function openAbout() {
+  const notice = PUB?.notice ? (LANG === 'bn' ? PUB.notice.bn : PUB.notice.en) : '';
   showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>Digital Recharge</h3></div>
-    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৪.০' : 'Telecom Recharge & Offers — version 1.4.0'}</p>
+    <p class="muted" style="text-align:center">${LANG === 'bn' ? 'টেলিকম রিচার্জ ও অফার — সংস্করণ ১.৪.১' : 'Telecom Recharge & Offers — version 1.4.1'}</p>
     <p>${LANG === 'bn' ? 'মোবাইল রিচার্জ, ইন্টারনেট প্যাক, ড্রাইভ অফার ও বিল পেমেন্ট — সব এক জায়গায়।' : 'Mobile recharge, internet packs, drive offers and bill payment — all in one place.'}</p>
+    <h3 style="margin-top:14px">${t('rulesTitle')}</h3>
+    <div class="notice">${notice ? esc(notice).replace(/\n/g, '<br>') : (LANG === 'bn' ? 'নোটিশ এখনো দেওয়া হয়নি।' : 'No notice yet.')}</div>
     <p><b>${LANG === 'bn' ? 'যোগাযোগ:' : 'Contact:'}</b> <a href="tel:01833990407">01833990407</a> · <a href="mailto:amilih933@gmail.com">amilih933@gmail.com</a></p>
     <p><b>${LANG === 'bn' ? 'পেমেন্ট (bKash/Nagad):' : 'Payment (bKash/Nagad):'}</b> 01833990497</p>
     <p class="muted">${LANG === 'bn' ? 'ওয়েব অ্যাপ — Play Store-এ নেই। Chrome থেকে Install App চাপলে ফোনে অ্যাপের মতো বসে যাবে।' : 'Web app only — not on the Play Store. Tap Install App in Chrome to add it to your phone like an app.'}</p>
@@ -221,34 +210,30 @@ function setBusy(form, busy) {
 function closeModal() { document.getElementById('modal').classList.add('hidden'); }
 document.getElementById('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
 
-function renderOperators() {
-  document.getElementById('operatorGrid').innerHTML = (PUB?.operators || []).map((o) =>
-    `<div class="card op">${opLogo(o)}${esc(o)} <span class="badge green">Active</span></div>`).join('');
-  // v1.2: service cards are clickable — they open a detail view.
-  document.getElementById('serviceGrid').innerHTML = SERVICES().map((s) =>
-    `<div class="card" style="cursor:pointer" onclick="openService('${esc(s.key)}')"><h3>${esc(LANG === 'bn' ? (s.title_bn || s.title) : s.title)}</h3><p>${esc(s.description)}</p><p class="muted">${esc(s.details || '')}</p><p class="muted">${LANG === 'bn' ? 'ভিতরে দেখুন →' : 'See inside →'}</p></div>`).join('');
+// v1.4.1: the home screen is ONLY header + ticker + 7 tiles + 2 banners +
+// bottom nav. The offers list lives INSIDE the "Special offer" tile as a
+// modal (same type tabs + cards, with operator logos) — never on the home
+// page. Services are reached from the tiles' detail views.
+function openSpecialOffers() {
+  showModal(`<div class="authhead"><img src="/logo.png" alt="Digital Recharge logo"><h3>${t('tileSpecial')}</h3></div>
+    <p class="muted">${LANG === 'bn' ? 'আকর্ষণীয় ইন্টারনেট, SMS ও মিনিট অফার। দাম প্রতিদিন বদলাতে পারে — অ্যাডমিন প্যানেল থেকে আপডেট করেন।' : 'Attractive internet, SMS and minute offers. Prices change daily — the admin updates them from the panel.'}</p>
+    <div class="tabs" id="mofferTabs"></div>
+    <div class="grid" id="mofferGrid"></div>
+    <div class="row" style="margin-top:12px"><button class="ghost" onclick="closeModal()">Close</button></div>`);
+  renderModalOffers();
+}
+function renderModalOffers() {
+  const tabs = document.getElementById('mofferTabs');
+  const grid = document.getElementById('mofferGrid');
+  if (!tabs || !grid) return; // the modal is closed
   const types = [['all', 'All / সব'], ['recharge', 'Recharge'], ['internet', 'Internet'], ['sms', 'SMS'], ['minute', 'Minutes'], ['drive', 'Drive'], ['combo', 'Combo']];
-  document.getElementById('offerTabs').innerHTML = types.map(([v, l]) =>
+  tabs.innerHTML = types.map(([v, l]) =>
     `<button class="${OFFER_FILTER === v ? 'on' : ''}" onclick="setFilter('${v}')">${l}</button>`).join('');
   const list = OFFERS.filter((o) => OFFER_FILTER === 'all' || o.type === OFFER_FILTER);
-  const canBuy = ME && ME.role === 'customer';
-  document.getElementById('offerGrid').innerHTML = list.length ? list.map((o) => `
-    <div class="card">
-      <span class="oprow">${opLogo(o.operator)}<span><b>${esc(o.operator)}</b> · <span class="badge">${esc(o.type)}</span></span></span>
-      <h3 style="margin-top:8px">${esc(LANG === 'bn' && o.title_bn ? o.title_bn : o.title)}</h3>
-      <p>${esc(o.description)}${o.details ? ' — ' + esc(o.details) : ''}</p>
-      <p class="muted">${o.validity_days ? 'Validity: ' + o.validity_days + ' days' : 'No expiry'}</p>
-      <div class="row" style="justify-content:space-between"><span class="price">${tk(o.price)}</span>
-      ${canBuy ? `<button onclick="buyOffer(${o.id})">${LANG === 'bn' ? 'কিনুন' : 'Buy Now'}</button>` : `<span class="muted">${ME ? (LANG === 'bn' ? 'স্টাফ একাউন্ট দিয়ে কেনা যায় না' : 'Staff accounts cannot buy') : ''}</span>`}</div>
-    </div>`).join('') : `<p class="muted">${LANG === 'bn' ? 'এই ধরনের কোনো অফার নেই।' : 'No offers in this category.'}</p>`;
-  // v1.2: "How it works" notice comes from the server (admin-editable).
-  const notice = PUB?.notice ? (LANG === 'bn' ? PUB.notice.bn : PUB.notice.en) : '';
-  document.getElementById('rulesBox').innerHTML = notice
-    ? esc(notice).replace(/\n/g, '<br>')
-    : (LANG === 'bn' ? 'নোটিশ এখনো দেওয়া হয়নি।' : 'No notice yet.');
+  grid.innerHTML = list.length ? list.map(offerCard).join('') : `<p class="muted">${LANG === 'bn' ? 'এই ধরনের কোনো অফার নেই।' : 'No offers in this category.'}</p>`;
 }
-function setFilter(v) { OFFER_FILTER = v; renderOperators(); }
-function renderAll() { renderOperators(); if (ME) loadWallet(); }
+function setFilter(v) { OFFER_FILTER = v; renderModalOffers(); }
+function renderAll() { if (ME) loadWallet(); }
 
 // ---------- v1.2: service detail views ----------
 function serviceOffers(key) {
@@ -281,7 +266,8 @@ function openService(key) {
         <div class="row"><button type="submit">${LANG === 'bn' ? 'রিকোয়েস্ট পাঠান' : 'Send Request'}</button><button type="button" class="ghost" onclick="closeModal()">Cancel</button></div>
         <p class="muted" id="svcErr"></p></form>
       <h3 style="margin-top:16px">${LANG === 'bn' ? 'রিচার্জ প্যাক' : 'Recharge packs'}</h3>
-      <div class="grid">${serviceOffers('recharge').map(offerCard).join('') || '<p class="muted">—</p>'}</div>`);
+      <div class="grid">${serviceOffers('recharge').map(offerCard).join('') || '<p class="muted">—</p>'}</div>
+      <div class="row" style="margin-top:14px"><button class="ghost" onclick="closeModal();openService('bill')">${LANG === 'bn' ? 'বিল পেমেন্ট করুন →' : 'Pay Electricity Bill →'}</button></div>`);
     return;
   }
   if (key === 'bill') {
@@ -389,7 +375,6 @@ function afterLogin() {
   pill.classList.toggle('hidden', !ME);
   if (ME) { pill.textContent = '৳' + Number(ME.balance || 0).toLocaleString('en-US') + ' · ' + t('viewBalance'); }
   if (ME) { chip.innerHTML = `<span class="badge">${esc(ME.name)} · ${esc(ME.role)}</span>`; loadWallet(); if (ME.role === 'admin' || ME.role === 'moderator') loadAdmin(); }
-  renderOperators();
 }
 
 // ---------- Wallet / orders ----------
@@ -577,9 +562,9 @@ async function renderAdminTab() {
         <input name="payment_number" value="${esc(s.payment_number)}" required pattern="01[3-9][0-9]{8}">
         <label>Payment methods (comma separated)</label>
         <input name="payment_methods" value="${esc(s.payment_methods)}">
-        <label>Front-page notice — English ("How it works")</label>
+        <label>App About notice — English ("How it works")</label>
         <textarea name="notice_en" rows="6">${esc(s.notice_en || '')}</textarea>
-        <label>Front-page notice — Bangla ("কীভাবে কাজ করে")</label>
+        <label>App About notice — Bangla ("কীভাবে কাজ করে")</label>
         <textarea name="notice_bn" rows="6">${esc(s.notice_bn || '')}</textarea>
         <div class="row" style="margin-top:12px"><button type="submit">Save settings</button></div></form>
         <hr><h3>Change admin PIN</h3>
@@ -748,7 +733,6 @@ async function changePin(e) {
 async function loadPublic() {
   PUB = await api('/api/public');
   OFFERS = PUB.offers;
-  renderOperators();
 }
 (async function boot() {
   applyLang();

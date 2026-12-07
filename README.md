@@ -95,6 +95,17 @@ Owner: Tahsan Ahmad Sohel · Contact: 01833990407 · Dhaka, Bangladesh
   Grameenphone, Banglalink, Robi, Airtel, Teletalk; Skitto, Ryze,
   Brilliant and Cirkle use brand-colour badges (no clean official
   logo file was available).
+- **v1.4.1 — clean home (everything inside the 7 tiles):** removed the
+  four sections that used to sit below the tiles on the home page
+  (Telecom Operators, Our Services, Internet/SMS/Minute Offers, How
+  it works) plus the Contact card — the home is now exactly the pink
+  header, ticker, 7 menu tiles, 2 banners and bottom nav, like the
+  Top Service app. Offers moved inside the "Special offer" tile (same
+  type tabs + cards, with operator logos); the admin-editable "How it
+  works" notice moved to the App About page; contact info lives in
+  Helpline; Bill Payment is reached from inside the Mobile Recharge
+  view. Operator logos still show in the recharge form and on
+  drive/internet offer cards.
 - **Withdraw:** minimum **Tk500**, **5% charge** (withdraw Tk1000,
   receive Tk950). Admin approves (money sent manually) or rejects
   (full refund).

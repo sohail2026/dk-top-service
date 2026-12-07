@@ -17,10 +17,6 @@
   <img class="logo" src="/logo.png" alt="Digital Recharge logo">
   <div class="brand">Digital Recharge<small data-i18n="tagline">Telecom Recharge &amp; Offers</small></div>
   <nav>
-    <a href="#operators" data-i18n="navOperators">Operators</a>
-    <a href="#services" data-i18n="navServices">Services</a>
-    <a href="#offers" data-i18n="navOffers">Offers</a>
-    <a href="#contact" data-i18n="navContact">Contact</a>
     <span id="userChip" class="hidden"></span>
     <button class="balpill hidden" id="balPill" onclick="scrollToId('wallet')">৳0</button>
     <button class="ghost" id="installBtn" onclick="installApp()" data-i18n="installApp">Install App</button>
@@ -37,7 +33,7 @@
   <section id="home" style="padding-top:6px">
     <div class="tiles">
       <button class="tile" onclick="tileAddMoney()"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg></span><span data-i18n="tileAddMoney">Add Money</span></button>
-      <button class="tile" onclick="scrollToId('offers')"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span><span data-i18n="tileSpecial">Special offer</span></button>
+      <button class="tile" onclick="openSpecialOffers()"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span><span data-i18n="tileSpecial">Special offer</span></button>
       <button class="tile" onclick="openService('drive')"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></span><span data-i18n="tileDrive">Drive Package</span></button>
       <button class="tile" onclick="openService('recharge')"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span><span data-i18n="tileRecharge">Mobile Recharge</span></button>
       <button class="tile" onclick="tileWithdraw()"><span class="tic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg></span><span data-i18n="tileCashout">Cash Out</span></button>
@@ -48,25 +44,6 @@
       <button class="banner b1" onclick="tileAddMoney()"><h3 data-i18n="banner1Title">Daily 1% commission</h3><p data-i18n="banner1Sub">Earn 1% every day on your wallet balance — plus an instant 1% bonus on every approved deposit.</p></button>
       <button class="banner b2" onclick="tileReferral()"><h3 data-i18n="banner2Title">Refer &amp; earn ৳20</h3><p data-i18n="banner2Sub">Share your referral link — when your friend registers and is approved, you get ৳20.</p></button>
     </div>
-  </section>
-
-  <section id="operators">
-    <h2 data-i18n="operatorsTitle">Digital Recharge Telecom Operators</h2>
-    <p class="sub" data-i18n="operatorsSub">All operators are active.</p>
-    <div class="grid" id="operatorGrid"></div>
-  </section>
-
-  <section id="services">
-    <h2 data-i18n="servicesTitle">Our Services</h2>
-    <p class="sub" data-i18n="servicesSub">Our services to simplify your communication and digital life.</p>
-    <div class="grid" id="serviceGrid"></div>
-  </section>
-
-  <section id="offers">
-    <h2 data-i18n="offersTitle">Internet, SMS &amp; Minute Offers</h2>
-    <p class="sub" data-i18n="offersSub">Attractive internet, SMS and minute offers. Prices change daily — the admin updates them from the panel.</p>
-    <div class="tabs" id="offerTabs"></div>
-    <div class="grid" id="offerGrid"></div>
   </section>
 
   <section id="wallet" class="hidden">
@@ -117,20 +94,6 @@
     <div class="card" id="adminBody"></div>
   </section>
 
-  <section id="rules">
-    <h2 data-i18n="rulesTitle">How it works</h2>
-    <div class="notice" id="rulesBox"></div>
-  </section>
-
-  <section id="contact">
-    <h2 data-i18n="contactTitle">Contact Us</h2>
-    <div class="card">
-      <p><b data-i18n="phone">Phone:</b> <a href="tel:01833990407">01833990407</a></p>
-      <p><b>Email:</b> <a href="mailto:amilih933@gmail.com">amilih933@gmail.com</a></p>
-      <p><b data-i18n="address">Address:</b> Dhaka, Bangladesh</p>
-      <p><b data-i18n="hours">Working Hours:</b> Sat–Thu: 9AM–6PM</p>
-    </div>
-  </section>
 </main>
 
 <footer>

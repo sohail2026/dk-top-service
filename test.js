@@ -545,7 +545,7 @@ async function integration() {
     assert.strictEqual(r.status, 200);
     assert.ok(r.contentType.includes('javascript'), r.contentType);
     const js = r.buf.toString();
-    assert.ok(js.includes('digital-recharge-v1.4.0'), 'versioned cache name missing');
+    assert.ok(js.includes('digital-recharge-v1.4.1'), 'versioned cache name missing');
     assert.ok(js.includes("startsWith('/api/')"), 'API bypass missing');
     assert.ok(js.includes("'/index.html'"), 'offline shell fallback missing');
   });
@@ -649,6 +649,48 @@ async function integration() {
     assert.ok(!srv.includes('DK Top Service'), 'old brand name still in server.js');
     assert.ok(srv.includes("ADMIN_NAME = 'Digital Recharge'"), 'ADMIN_NAME not renamed');
     assert.ok(srv.includes("doc.fontSize(18).text('Digital Recharge'"), 'PDF title not renamed');
+  });
+
+  // ---- v1.4.1 clean home: everything lives inside the 7 tiles ----
+  await icheck('v1.4.1: home HTML has NO sections below the tiles — no operators/services/offers/how-it-works/contact lists', async () => {
+    const home = await callRaw(null, '/');
+    assert.strictEqual(home.status, 200);
+    const html = home.buf.toString();
+    for (const id of ['id="operators"', 'id="services"', 'id="offers"', 'id="rules"', 'id="contact"', 'id="operatorGrid"', 'id="serviceGrid"', 'id="offerGrid"', 'id="offerTabs"', 'id="rulesBox"']) {
+      assert.ok(!html.includes(id), 'removed home section still present: ' + id);
+    }
+    for (const txt of ['Digital Recharge Telecom Operators', 'Our Services', 'Internet, SMS & Minute Offers', 'How it works']) {
+      assert.ok(!html.includes(txt), 'removed home section title still present: ' + txt);
+    }
+    // the Top Service home itself must still be intact
+    assert.ok(html.includes('id="tickerTrack"'), 'ticker missing');
+    const tiles = (html.match(/class="tile"/g) || []).length;
+    assert.strictEqual(tiles, 7, 'expected 7 menu tiles, got ' + tiles);
+    const banners = (html.match(/class="banner b/g) || []).length;
+    assert.strictEqual(banners, 2, 'expected 2 promo banners, got ' + banners);
+    assert.ok(html.includes('id="bnHome"') && html.includes('id="bnHistory"') && html.includes('id="bnHelpline"') && html.includes('id="bnProfile"'), 'bottom nav missing an item');
+  });
+  await icheck('v1.4.1: offers live inside the Special offer tile (modal) and operator logos stay in recharge/drive views; How-it-works notice lives on App About', async () => {
+    const r = await callRaw(null, '/app.js');
+    assert.strictEqual(r.status, 200);
+    const js = r.buf.toString();
+    assert.ok(js.includes('function openSpecialOffers'), 'openSpecialOffers missing');
+    assert.ok(js.includes('function renderModalOffers'), 'renderModalOffers missing');
+    assert.ok(!js.includes("getElementById('operatorGrid')"), 'home operator grid render still present');
+    assert.ok(!js.includes("getElementById('serviceGrid')"), 'home service grid render still present');
+    assert.ok(!js.includes("getElementById('offerGrid')"), 'home offer grid render still present');
+    assert.ok(!js.includes("getElementById('rulesBox')"), 'home rules box render still present');
+    assert.ok(!js.includes("scrollToId('offers')"), 'dead scroll to removed offers section still present');
+    // operator logos must still be used where the user wants them
+    assert.ok(js.includes('function opLogo'), 'opLogo helper missing');
+    assert.ok(js.includes('opTilesHTML'), 'operator tile selector missing from recharge/buy forms');
+    assert.ok(js.includes('function offerCard'), 'offerCard missing (drive/internet offer cards)');
+    assert.ok(js.includes("openService('bill')"), 'Bill Payment entry missing from the recharge view');
+    // How-it-works notice must now render on the App About page
+    const about = js.slice(js.indexOf('function openAbout'), js.indexOf('function showForgotPin'));
+    assert.ok(about.includes("t('rulesTitle')"), 'About page missing How-it-works heading');
+    assert.ok(about.includes('PUB.notice'), 'About page missing the admin-editable notice');
+    assert.ok(about.includes('version 1.4.1'), 'About page version not bumped to 1.4.1');
   });
 
   server.close();
